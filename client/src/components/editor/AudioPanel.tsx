@@ -1,17 +1,20 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Sparkles } from "lucide-react";
 import { useProjectStore } from "@/stores/project-store";
 import { usePlayerStore } from "@/stores/player-store";
 import { Button } from "@/components/ui/button";
+import { api, errorMessage, isAbort, type JobStatus } from "@/lib/api";
+import { useJobPolling } from "@/lib/useJobPolling";
 import {
   DEFAULT_AUDIO_SETTINGS,
   PODCAST_AUDIO_PRESET,
   type AudioSettings,
   type DenoiseLevel,
   type LoudnessTarget,
-} from "@/types/audio-settings";
+} from "@transcriptcut/shared/types/audio-settings";
+import { PanelSection, Segmented, SwitchField } from "@/components/ui/panel-controls";
 
 const LOUDNESS_OPTIONS: { value: LoudnessTarget; label: string; hint: string }[] = [
   { value: "off", label: "Off", hint: "Keep the original level" },
@@ -31,16 +34,7 @@ type PreviewState =
   | { status: "ready"; before: string; after: string }
   | { status: "failed"; message: string };
 
-type PreviewJobResponse =
-  | {
-      success: true;
-      job: {
-        status: "queued" | "processing" | "completed" | "failed";
-        error: string | null;
-        previewUrls: { before: string; after: string } | null;
-      };
-    }
-  | { success: false; error: { message: string } };
+type PreviewJob = { status: JobStatus; error: string | null; previewUrls: { before: string; after: string } | null };
 
 const POLL_INTERVAL_MS = 1000;
 
@@ -50,33 +44,6 @@ function sameSettings(a: AudioSettings, b: AudioSettings): boolean {
     a.denoise === b.denoise &&
     a.levelSpeakers === b.levelSpeakers &&
     a.highpass === b.highpass
-  );
-}
-
-function Segmented<T extends string>({
-  options,
-  value,
-  onChange,
-}: {
-  options: { value: T; label: string }[];
-  value: T;
-  onChange: (value: T) => void;
-}) {
-  return (
-    <div className="flex gap-1 rounded-md bg-muted p-0.5">
-      {options.map((option) => (
-        <button
-          key={option.value}
-          type="button"
-          onClick={() => onChange(option.value)}
-          className={`flex-1 rounded px-2 py-1 transition-colors ${
-            option.value === value ? "bg-primary/15 text-primary" : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          {option.label}
-        </button>
-      ))}
-    </div>
   );
 }
 
@@ -92,13 +59,7 @@ export function AudioPanel() {
   const setSettings = useProjectStore((s) => s.setAudioSettings);
   const currentTime = usePlayerStore((s) => s.currentTime);
   const [preview, setPreview] = useState<PreviewState>({ status: "idle" });
-  const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (pollRef.current) clearTimeout(pollRef.current);
-    };
-  }, []);
+  const pollJob = useJobPolling({ intervalMs: POLL_INTERVAL_MS });
 
   const update = (patch: Partial<AudioSettings>) => {
     setSettings({ ...settings, ...patch });
@@ -106,47 +67,19 @@ export function AudioPanel() {
     setPreview({ status: "idle" });
   };
 
-  const pollPreview = (jobId: string) => {
-    pollRef.current = setTimeout(async () => {
-      try {
-        const res = await fetch(`/api/projects/${projectId}/render/${jobId}`);
-        const data: PreviewJobResponse = await res.json();
-        if (!data.success) {
-          setPreview({ status: "failed", message: data.error.message });
-          return;
-        }
-        if (data.job.status === "completed" && data.job.previewUrls) {
-          setPreview({ status: "ready", ...data.job.previewUrls });
-        } else if (data.job.status === "failed") {
-          setPreview({ status: "failed", message: data.job.error ?? "Preview failed." });
-        } else {
-          pollPreview(jobId);
-        }
-      } catch {
-        pollPreview(jobId); // transient network hiccup -- keep polling
-      }
-    }, POLL_INTERVAL_MS);
-  };
-
   const startPreview = async () => {
     if (!projectId) return;
-    if (pollRef.current) clearTimeout(pollRef.current);
     setPreview({ status: "rendering" });
     try {
-      const res = await fetch(`/api/projects/${projectId}/render/audio-preview`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ start: currentTime, audioSettings: settings }),
+      const { jobId } = await api.post<{ jobId: string }>(`/api/projects/${projectId}/render/audio-preview`, {
+        start: currentTime,
+        audioSettings: settings,
       });
-      const data: { success: true; jobId: string } | { success: false; error: { message: string } } =
-        await res.json();
-      if (!data.success) {
-        setPreview({ status: "failed", message: data.error.message });
-        return;
-      }
-      pollPreview(data.jobId);
-    } catch {
-      setPreview({ status: "failed", message: "Could not start the preview. Try again." });
+      const job = await pollJob<PreviewJob>(`/api/projects/${projectId}/render/${jobId}`);
+      if (job.status === "completed" && job.previewUrls) setPreview({ status: "ready", ...job.previewUrls });
+      else setPreview({ status: "failed", message: job.error ?? "Preview failed." });
+    } catch (err) {
+      if (!isAbort(err)) setPreview({ status: "failed", message: errorMessage(err, "Could not start the preview. Try again.") });
     }
   };
 
@@ -155,7 +88,7 @@ export function AudioPanel() {
   const loudnessHint = LOUDNESS_OPTIONS.find((o) => o.value === settings.loudnessTarget)?.hint;
 
   return (
-    <div className="flex flex-col gap-4 text-xs">
+    <div className="flex flex-col gap-5 text-xs">
       <Button
         variant={isPreset ? "secondary" : "default"}
         size="sm"
@@ -166,46 +99,32 @@ export function AudioPanel() {
         {isPreset ? "Podcast-ready preset applied" : "Make podcast-ready"}
       </Button>
 
-      <div className="flex flex-col gap-1.5">
-        Loudness
+      <PanelSection title="Loudness" aside={loudnessHint}>
         <Segmented
           options={LOUDNESS_OPTIONS}
           value={settings.loudnessTarget}
           onChange={(loudnessTarget) => update({ loudnessTarget })}
         />
-        <span className="text-muted-foreground">{loudnessHint}</span>
-      </div>
+      </PanelSection>
 
-      <div className="flex flex-col gap-1.5">
-        Noise reduction
+      <PanelSection title="Noise reduction">
         <Segmented options={DENOISE_OPTIONS} value={settings.denoise} onChange={(denoise) => update({ denoise })} />
-      </div>
+      </PanelSection>
 
-      <label className="flex items-start gap-1.5">
-        <input
-          type="checkbox"
+      <PanelSection title="Cleanup">
+        <SwitchField
+          label="Level speakers"
+          hint="Evens out quiet and loud voices"
           checked={settings.levelSpeakers}
-          onChange={(e) => update({ levelSpeakers: e.target.checked })}
-          className="mt-0.5 accent-primary"
+          onChange={(levelSpeakers) => update({ levelSpeakers })}
         />
-        <span>
-          Level speakers
-          <span className="block text-muted-foreground">Evens out quiet and loud voices</span>
-        </span>
-      </label>
-
-      <label className="flex items-start gap-1.5">
-        <input
-          type="checkbox"
+        <SwitchField
+          label="Remove rumble"
+          hint="Cuts desk thumps, traffic and AC hum below 80Hz"
           checked={settings.highpass}
-          onChange={(e) => update({ highpass: e.target.checked })}
-          className="mt-0.5 accent-primary"
+          onChange={(highpass) => update({ highpass })}
         />
-        <span>
-          Remove rumble
-          <span className="block text-muted-foreground">Cuts desk thumps, traffic and AC hum below 80Hz</span>
-        </span>
-      </label>
+      </PanelSection>
 
       <div className="flex flex-col gap-2 border-t border-border pt-3">
         <span className="text-muted-foreground">Applied when you export. Hear it first:</span>

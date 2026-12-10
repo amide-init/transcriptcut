@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { ClipAspect } from "@/types/clips";
+import type { ClipAspect } from "@transcriptcut/shared/types/clips";
 
 type ClipStore = {
   /** The clip being edited in the Clips panel -- the player outlines its crop frame. */

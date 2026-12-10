@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import type { SceneSuggestion } from "@/lib/scenes/suggestions";
-import type { SplitSource } from "@/types/edit-operation";
+import type { SplitSource } from "@transcriptcut/shared/types/edit-operation";
 
 export type ReviewedSuggestion = SceneSuggestion & { key: string; keep: boolean };
 

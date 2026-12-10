@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { EXPORT_FORMATS, MAX_CHAPTERS } from "@/types/publishing";
+import { EXPORT_FORMATS, MAX_CHAPTERS } from "@transcriptcut/shared/types/publishing";
 
 /** PUT /publishing/chapters -- the user's edited chapter list (titles are cleaned server-side). */
 export const updateChaptersSchema = z.object({

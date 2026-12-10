@@ -5,7 +5,7 @@ import {
   gainToTarget,
   parseMeasuredLoudness,
 } from "@/lib/ffmpeg/audio-filters";
-import { DEFAULT_AUDIO_SETTINGS, PODCAST_AUDIO_PRESET } from "@/types/audio-settings";
+import { DEFAULT_AUDIO_SETTINGS, PODCAST_AUDIO_PRESET } from "@transcriptcut/shared/types/audio-settings";
 
 describe("buildAudioFilterChain", () => {
   it("returns null when everything is off, so exports are unchanged by default", () => {

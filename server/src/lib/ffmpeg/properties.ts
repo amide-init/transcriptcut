@@ -1,4 +1,4 @@
-import type { VideoProperties } from "@/types/video-properties";
+import type { VideoProperties } from "@transcriptcut/shared/types/video-properties";
 
 function clamp(v: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, v));

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { detectFillerWords } from "@/lib/ai/filler-words";
-import type { Transcript, TranscriptWord } from "@/types/transcript";
+import type { Transcript, TranscriptWord } from "@transcriptcut/shared/types/transcript";
 
 function word(id: string, text: string): TranscriptWord {
   return { id, text, start: 0, end: 0 };

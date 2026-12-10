@@ -6,21 +6,15 @@ import { usePlayerStore } from "@/stores/player-store";
 import { useTimelineStore } from "@/stores/timeline-store";
 import { useScenes } from "@/lib/timeline/useScenes";
 import { sceneAt, sceneColor, type Scene } from "@/lib/timeline/scenes";
-import { cutsOverlapping } from "@/lib/timeline/cuts";
+import { cutsOf, cutsOverlapping } from "@transcriptcut/shared/timeline/cuts";
 import { formatTimecode } from "@/lib/timeline/format";
 import { Button } from "@/components/ui/button";
 import { CardEditor } from "@/components/editor/CardEditor";
 import { TransitionPicker } from "@/components/editor/TransitionPicker";
 import { PaddingPicker } from "@/components/editor/PaddingPicker";
 import { SceneSuggestions } from "@/components/editor/SceneSuggestions";
-import { CARD_BACKGROUNDS } from "@/lib/cards/layout";
-import type {
-  CardOperation,
-  CardTemplate,
-  CutOperation,
-  PadOperation,
-  TransitionOperation,
-} from "@/types/edit-operation";
+import { CARD_BACKGROUNDS } from "@transcriptcut/shared/cards/layout";
+import type { CardOperation, CardTemplate, PadOperation, TransitionOperation } from "@transcriptcut/shared/types/edit-operation";
 
 /** A card at a scene's start (within this) belongs to that scene. */
 const CARD_MATCH_SECONDS = 0.05;
@@ -45,7 +39,7 @@ export function ScenesPanel() {
   const { scenes, splitAt } = useScenes();
   const [editingCardId, setEditingCardId] = useState<string | null>(null);
 
-  const cuts = useMemo(() => operations.filter((op): op is CutOperation => op.type === "cut"), [operations]);
+  const cuts = useMemo(() => cutsOf(operations), [operations]);
   const cards = useMemo(
     () =>
       operations

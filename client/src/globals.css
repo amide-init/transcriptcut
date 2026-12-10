@@ -5,6 +5,73 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
+ * Caption fonts: the exact files the export burns captions in with
+ * (server/assets/fonts, served by the API), so the preview matches it.
+ * Arial, Helvetica and Courier New are deliberately Liberation, the
+ * metric-compatible stand-ins the Docker image renders those names with.
+ */
+@font-face {
+  font-family: "Poppins";
+  src: url("/api/fonts/Poppins-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: block;
+}
+@font-face {
+  font-family: "Poppins";
+  src: url("/api/fonts/Poppins-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-display: block;
+}
+@font-face {
+  font-family: "Anton";
+  src: url("/api/fonts/Anton-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: block;
+}
+@font-face {
+  font-family: "Bebas Neue";
+  src: url("/api/fonts/BebasNeue-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: block;
+}
+@font-face {
+  font-family: "Arial";
+  src: url("/api/fonts/LiberationSans-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: block;
+}
+@font-face {
+  font-family: "Arial";
+  src: url("/api/fonts/LiberationSans-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-display: block;
+}
+@font-face {
+  font-family: "Helvetica";
+  src: url("/api/fonts/LiberationSans-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: block;
+}
+@font-face {
+  font-family: "Helvetica";
+  src: url("/api/fonts/LiberationSans-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-display: block;
+}
+@font-face {
+  font-family: "Courier New";
+  src: url("/api/fonts/LiberationMono-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: block;
+}
+@font-face {
+  font-family: "Courier New";
+  src: url("/api/fonts/LiberationMono-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-display: block;
+}
+
+/*
  * Previously supplied by next/font/google's injected className (a CSS
  * variable per font). Fonts are now loaded via a Google Fonts <link> tag
  * in index.html instead -- see index.html for why (no build-time

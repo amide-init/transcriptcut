@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { api, errorMessage } from "@/lib/api";
 
-type ApiError = { success: false; error: { code: string; message: string } };
 
 export function SetupRoute() {
   const navigate = useNavigate();
@@ -15,9 +15,9 @@ export function SetupRoute() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/settings")
-      .then((res) => res.json())
-      .then((data: { success: true; hasApiKey: boolean }) => {
+    api
+      .get<{ hasApiKey: boolean }>("/api/settings")
+      .then((data) => {
         if (!cancelled) {
           setHasApiKey(data.hasApiKey);
           setChecking(false);
@@ -37,20 +37,10 @@ export function SetupRoute() {
     setError(null);
 
     try {
-      const res = await fetch("/api/settings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ openaiApiKey: keyDraft.trim() }),
-      });
-      const data: { success: true } | ApiError = await res.json();
-      if (!data.success) {
-        setError(data.error.message);
-        setSaving(false);
-        return;
-      }
+      await api.post("/api/settings", { openaiApiKey: keyDraft.trim() });
       navigate("/");
-    } catch {
-      setError("Could not reach the server. Try again.");
+    } catch (err) {
+      setError(errorMessage(err, "Could not reach the server. Try again."));
       setSaving(false);
     }
   };

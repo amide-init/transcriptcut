@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getFfmpegFilter } from "@/lib/ffmpeg/filters";
-import { FILTER_PRESETS } from "@/lib/video/filters";
+import { FILTER_PRESETS } from "@transcriptcut/shared/video/filters";
 
 describe("getFfmpegFilter", () => {
   it("returns null for 'none'", () => {

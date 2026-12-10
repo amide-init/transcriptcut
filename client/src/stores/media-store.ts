@@ -1,7 +1,8 @@
 import { create } from "zustand";
 import type { MediaItem } from "@/types/media";
+import { api } from "@/lib/api";
 
-type ApiError = { success: false; error: { message: string } };
+type UploadAnswer = { success: true; media: MediaItem } | { success: false; error: { message: string } };
 
 type MediaStore = {
   projectId: string | null;
@@ -20,9 +21,9 @@ export const useMediaStore = create<MediaStore>((set, get) => ({
 
   load: async (projectId) => {
     set({ projectId, items: [] });
-    const res = await fetch(`/api/projects/${projectId}/media`);
-    const data: { success: true; media: MediaItem[] } | ApiError = await res.json();
-    if (data.success && get().projectId === projectId) set({ items: data.media });
+    // An empty library is a fine fallback if this fails; nothing to show.
+    const data = await api.get<{ media: MediaItem[] }>(`/api/projects/${projectId}/media`).catch(() => null);
+    if (data && get().projectId === projectId) set({ items: data.media });
   },
 
   upload: (file, onProgress) =>
@@ -36,7 +37,7 @@ export const useMediaStore = create<MediaStore>((set, get) => ({
         if (e.lengthComputable) onProgress(e.loaded / e.total);
       };
       xhr.onload = () => {
-        let data: { success: true; media: MediaItem } | ApiError;
+        let data: UploadAnswer;
         try {
           data = JSON.parse(xhr.responseText);
         } catch {
@@ -53,9 +54,7 @@ export const useMediaStore = create<MediaStore>((set, get) => ({
   remove: async (id) => {
     const { projectId } = get();
     if (!projectId) return;
-    const res = await fetch(`/api/projects/${projectId}/media/${id}`, { method: "DELETE" });
-    const data: { success: true } | ApiError = await res.json();
-    if (!data.success) throw new Error(data.error.message);
+    await api.del(`/api/projects/${projectId}/media/${id}`);
     set((s) => ({ items: s.items.filter((m) => m.id !== id) }));
   },
 }));

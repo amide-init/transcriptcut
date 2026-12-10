@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { CardOperation } from "@/types/edit-operation";
+import type { CardOperation } from "@transcriptcut/shared/types/edit-operation";
 
 type PlayerStore = {
   currentTime: number;

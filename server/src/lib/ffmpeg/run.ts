@@ -43,8 +43,29 @@ export function runFfmpegCapturingStderr(args: string[]): Promise<string> {
         reject(new FfmpegNotFoundError());
         return;
       }
-      const tail = stderr.trim().split("\n").slice(-20).join("\n");
-      reject(new Error(`ffmpeg exited with an error:\n${tail}`));
+      reject(new Error(describeFfmpegFailure(error, stderr)));
     });
   });
+}
+
+/**
+ * The message for a failed ffmpeg run: why it stopped, then the last lines
+ * of its log. Progress lines (frame=/size=, separated by carriage returns,
+ * not newlines) are dropped -- otherwise a run that was killed mid-encode,
+ * and so printed no error of its own, reports nothing but its progress.
+ */
+export function describeFfmpegFailure(error: { signal?: NodeJS.Signals | null; code?: unknown }, stderr: string): string {
+  const tail = stderr
+    .split(/[\r\n]+/)
+    .map((line) => line.trimEnd())
+    .filter((line) => line.trim() !== "" && !/^\s*(frame|size)=/.test(line))
+    .slice(-20)
+    .join("\n");
+  const reason =
+    error.signal === "SIGKILL"
+      ? "ffmpeg was killed by the system (SIGKILL), most likely because it ran out of memory. Give it more memory (in Docker Desktop: Settings > Resources > Memory) and try again."
+      : error.signal
+        ? `ffmpeg was stopped by signal ${error.signal}.`
+        : "ffmpeg exited with an error:";
+  return tail ? `${reason}\n${tail}` : reason;
 }

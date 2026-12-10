@@ -1,6 +1,6 @@
-import type { EditOperation, SplitOperation, SplitSource } from "@/types/edit-operation";
-import type { PlayableRange } from "@/types/timeline";
-import { sourceTimeToEditedTime } from "@/lib/timeline/cuts";
+import type { EditOperation, SplitOperation, SplitSource } from "@transcriptcut/shared/types/edit-operation";
+import type { PlayableRange } from "@transcriptcut/shared/types/timeline";
+import { sourceTimeToEditedTime } from "@transcriptcut/shared/timeline/cuts";
 
 /** Two splits closer than this are the same boundary (double-click, AI + manual). */
 const SPLIT_DEDUPE_SECONDS = 0.05;

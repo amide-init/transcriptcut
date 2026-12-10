@@ -1,7 +1,7 @@
 import OpenAI from "openai";
 import { z } from "zod";
 import { getOpenAiApiKey } from "@/lib/settings";
-import type { Transcript } from "@/types/transcript";
+import type { Transcript } from "@transcriptcut/shared/types/transcript";
 
 // Constructed fresh per call -- see the identical note in lib/ai/transcribe.ts.
 function getOpenAI(): OpenAI {

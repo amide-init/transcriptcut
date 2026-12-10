@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildScenes, gapBefore, sceneAt, snapToWordGap, sortedSplits } from "@/lib/timeline/scenes";
-import { computePlayableRanges } from "@/lib/timeline/cuts";
-import type { CutOperation, EditOperation } from "@/types/edit-operation";
+import { computePlayableRanges } from "@transcriptcut/shared/timeline/cuts";
+import type { CutOperation, EditOperation } from "@transcriptcut/shared/types/edit-operation";
 
 const split = (id: string, timestamp: number, extra: Partial<EditOperation> = {}): EditOperation =>
   ({ id, type: "split", timestamp, createdAt: 0, ...extra }) as EditOperation;

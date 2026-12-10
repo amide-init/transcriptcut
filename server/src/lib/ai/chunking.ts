@@ -1,5 +1,5 @@
 import type { SilenceSpan } from "@/lib/ffmpeg/audio";
-import type { Transcript, TranscriptSegment } from "@/types/transcript";
+import type { Transcript, TranscriptSegment } from "@transcriptcut/shared/types/transcript";
 
 /**
  * Splitting long audio for Whisper, whose API rejects uploads over 25MB.

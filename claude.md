@@ -630,7 +630,7 @@ never times, and `lib/clips/clips.ts#highlightsFromPicks` enforces length
 (15-90s), whole sentences and no overlaps. A clip renders through the
 normal export as the project **plus two extra cuts** (everything before
 and after it), so the project's own edits and audio cleanup apply inside
-it; `plan.ts` then crops/scales to the clip frame, and captions are
+it; `plan/` then crops/scales to the clip frame, and captions are
 re-cut into 3-4 word Shorts cues laid out for that frame (the ASS script
 resolution must match the output aspect, or libass stretches glyphs).
 
@@ -645,7 +645,7 @@ subtitle, 1-10s, solid color) before the content at its source time `at`
 -- a scene start, 0 for an intro, the duration for an outro. Cards add
 time that isn't in the source, so there are three clocks: source, edited
 (cuts removed, `cuts.ts`) and **program** (edited plus cards,
-`lib/timeline/program.ts`, duplicated client/server). Code that already
+`shared/src/timeline/program.ts`, used by both client and server). Code that already
 works in edited time (captions, chapters, transcript export) shifts into
 program time through `editedToProgramTime`, so cuts and cards compose
 without knowing about each other. A card whose whole scene is cut is
@@ -670,7 +670,7 @@ it out. **Transitions never change the program's length**, so captions
 and chapters need no adjusting: a dip fades each side's own edge
 (`fade`/`afade`, audio capped at 0.3s next to speech) and keeps the
 usual join, and a crossfade's overlap is added to the card's rendered
-length (`plan.ts#layoutProgram`). The preview draws them with
+length (`plan/layout.ts#layoutProgram`). The preview draws them with
 `TransitionOverlay` from the pure `transition-look.ts`, on its own
 animation-frame loop; audio fades aren't previewed.
 
@@ -680,7 +680,7 @@ centres it on a solid border; the output size never changes. Scenes are
 matched and the latest pad wins like transitions
 (`program.ts#placePads`); a padded scene's edges become ordinary cut
 joins in the program, so its length doesn't change either. Rendered per
-segment after the grade (`plan.ts#buildPadFilter`: scale, then `pad`
+segment after the grade (`plan/video.ts#buildPadFilter`: scale, then `pad`
 back to the source size, so xfade inputs still match); card, B-roll,
 caption and logo layers are unaffected, and clips skip it. Merging a
 scene removes its padding. The preview (`PaddingLayer`) scales the
@@ -712,12 +712,69 @@ join and grade, before any clip reframe, card text, captions and logo --
 an image looped for its slot, a video trimmed from its offset holding its
 last frame. B-roll audio is never used. It plays in clips too.
 
-**ffmpeg 9 xfade gotchas** (`plan.ts`, measured on 9.0.2): every segment
+**ffmpeg 9 xfade gotchas** (`plan/video.ts`, measured on 9.0.2): every segment
 must be pinned to the source's frame rate with `fps=` (without it xfade
 drops the start of each later segment), must not get a `settb` after
 that (brings the bug back), and every segment but the last is padded
 with `tpad` clone frames (a segment a frame short of its computed length
 otherwise ends the whole chain at that join).
+
+**Render memory** (measured on 9.0.2): every chain that reads the source
+costs a fixed slice of memory for the whole render, so one chain per cut
+got a 106-cut 1080p60 episode OOM-killed. Footage joined only by plain
+cuts is one chain per *run* (`plan/layout.ts#videoRuns`: `select` the ranges,
+`setpts` closes each gap, so the 30ms join overlap is a plain splice on
+video); xfade only joins runs, cards and transitions. A join's overlap
+never shortens the export: one side renders that much longer (a card, else
+the footage before it, reading on into the source), so the file is exactly
+the program length captions and chapters are timed against. Long `select`/
+`setpts` sums are balanced trees -- ffmpeg's parser refuses a flat sum of
+~100 terms. A video export also renders its audio first in its own pass
+(float PCM in Matroska) and the encode only muxes it in: editing audio
+in the video graph made ffmpeg hold GBs of decoded video; the export
+came out byte-identical with the pass split out. A SIGKILLed ffmpeg is reported as likely out
+of memory (`run.ts#describeFfmpegFailure`).
+
+**Caption styles**: `CaptionStyle` (`shared/src/captions/style.ts`)
+holds only options both renderers draw identically -- font, size, bold,
+capitals, text colour, outline width (none/thin/medium/thick) and colour,
+an optional box (colour + opacity), word highlight and position -- and
+`CAPTION_THEMES` are presets of those. Options added later default (in
+`normalizeCaptionStyle` and the Zod schema) to the old look, so saved
+projects don't change. Fonts are files, not names: Poppins, Anton, Bebas
+Neue and Liberation (as Arial/Helvetica/Courier New) live in
+`server/assets/fonts` (OFL), go to libass as `fontsdir` and to the browser
+via `GET /api/fonts/:file` + `@font-face` in `globals.css`; the .ass names
+the real family (`CAPTION_FONT_INFO.assFamily`) because Helvetica Bold
+resolved to DejaVu through fontconfig. Verdana/Georgia/Impact stay valid
+for old projects but aren't offered (Docker draws them with DejaVu). The
+player and the Captions panel's preset thumbnails both draw with
+`components/video-player/CaptionText.tsx`.
+
+**Preview = export for captions and the logo.** Every caption burn-in is
+a generated `.ass` file (`format.ts#toAssCaptions`) with PlayRes set to
+the output frame, never SRT + `force_style` (ffmpeg turns an SRT into a
+288-line script, so libass scaled `FontSize` 3.75x at 1080p). libass
+sizes a font's whole line (OS/2 winAscent + winDescent), not the em as
+CSS does: `style.ts#ASS_LINE_PER_EM` converts per font (measured on the
+Docker image's Liberation/DejaVu fonts), and the preview uses the same
+ratio as its line height. Shared constants set the outline
+(`CAPTION_OUTLINE_PERCENT`, a doubled stroke painted under the fill in
+CSS) and the box padding (`CAPTION_BOX_PADDING_EM`). The 70% black box is
+its own `Box` layer under the outlined text: libass's BorderStyle 3 box
+replaces the letters' outline (and takes **OutlineColour**, not
+BackColour), so one style can't do both; `\xbord`/`\ybord` pad it. Card
+text uses the same em conversion and greedy wrapping (`cards/ass.ts`).
+Word highlight is one event per stretch of spoken words with inline
+`\1c` colours, not karaoke `\k` (which keeps sung words lit). Lines
+wrap greedily (`WrapStyle: 1`) at 90% of the width. In the player, every
+layer sits in a box that is exactly the video frame (the aspect box
+also holds the controls), stacked in the export's filter order --
+footage and card backgrounds, dips/fades, B-roll, card text, captions,
+logo (so a dip never darkens B-roll, card text, captions or the logo) -- and the logo's size comes from
+`logo.ts#logoFrameFraction` against the video's own pixels, as ffmpeg's
+scale does. Checked by rendering the same captions in headless Chrome
+and libass: within ~5px on a 1920px frame.
 
 ---
 
@@ -1338,9 +1395,10 @@ A working transcript-based editor is more valuable than an unfinished full-featu
 
 # 31. Repository Structure
 
-Two packages in one pnpm workspace — `client/` (Vite + React, no server
-rendering) and `server/` (Bun + Hono, owns the database/filesystem/
-FFmpeg/AI calls):
+Three packages in one pnpm workspace — `client/` (Vite + React, no server
+rendering), `server/` (Bun + Hono, owns the database/filesystem/
+FFmpeg/AI calls) and `shared/` (`@transcriptcut/shared`: pure TypeScript
+both of them import, consumed as source with no build step):
 
 ```text
 client/
@@ -1350,14 +1408,12 @@ client/
     ├── main.tsx, App.tsx          (entry, React Router root)
     ├── routes/                    (DashboardRoute, EditorRoute, NewProjectRoute, ...)
     ├── components/
-    │   ├── editor/
+    │   ├── editor/                (side panels: Captions, Audio, Clips, ...)
     │   ├── timeline/
     │   ├── transcript/
-    │   └── video-player/
-    ├── lib/                       (dual-use pure logic also needed server-side:
-    │                                video/, timeline/cuts.ts + sentences.ts,
-    │                                captions/style.ts + generate.ts — duplicated,
-    │                                not imported, across the client/server boundary)
+    │   ├── ui/                    (shadcn primitives + panel-controls.tsx)
+    │   └── video-player/          (VideoPlayer: frame box + export-ordered layers)
+    ├── lib/                       (client-only logic and hooks; api.ts, useJobPolling.ts)
     ├── types/
     └── stores/                    (Zustand: project, timeline, transcript, player, caption-style)
 
@@ -1368,13 +1424,38 @@ server/
     ├── index.ts                   (Hono app entrypoint)
     ├── routes/                    (one file per resource, mounted under /api/projects)
     └── lib/
-        ├── db/                    (Prisma client, @prisma/adapter-libsql)
+        ├── db/                    (Prisma client, @prisma/adapter-libsql; stored.ts decodes JSON columns)
+        ├── jobs/                  (tracked-job.ts: queued -> processing -> completed/failed)
         ├── ai/                    (Whisper transcription, filler-word detection)
-        ├── ffmpeg/                (render-job orchestrator, argv builder, execFile wrapper)
+        ├── ffmpeg/                (render-job.ts orchestrator, plan/ argv builder, execFile wrapper)
         ├── storage/               (local filesystem helpers)
         ├── validation/            (Zod request schemas)
-        └── captions/, video/, timeline/  (server's copy of the dual-use logic above)
+        └── captions/, cards/, timeline/, ...  (server-only: .ass writers, ffmpeg glue)
+
+shared/src/                        (imported as @transcriptcut/shared/<path>)
+├── timeline/                      (cuts, program time, sentences)
+├── captions/                      (caption styles + themes, cue generation)
+├── cards/layout.ts, video/        (card layout, colour filters, properties, logo math)
+└── types/                         (edit operations, transcript, clips, publishing, ...)
 ```
+
+Anything the preview and the export must agree on (timing, caption and
+card layout, logo placement) belongs in `shared/`, so there is one copy
+and one set of tests. Keep it free of React, Node and Bun APIs.
+
+Reuse before adding:
+
+* **Client → server calls** go through `client/src/lib/api.ts` (`api.get/
+  post/put/patch/del` unwrap the `{ success, error }` envelope and throw
+  `ApiError` with the server's message; `saveProject` for background
+  settings saves). Poll a background job with `useJobPolling` (or
+  `waitForJob` outside React), never a hand-rolled timer.
+* **Panel UI** uses `components/ui/panel-controls.tsx` (`PanelSection`,
+  `Field`, `Slider`, `Switch`/`SwitchField`, `Segmented`, `Chip`,
+  `Toggle`, `ColorSwatches`), so every panel looks the same.
+* **Server routes and jobs** read stored JSON columns through
+  `lib/db/stored.ts` and run background work through
+  `lib/jobs/tracked-job.ts`; use `cutsOf` (shared) to pick out cuts.
 
 No `agents/`/`lib/langgraph/` directory exists in either package — the
 LangGraph Director/Editor/Validator pipeline (sections 5–8) was built,
@@ -1506,9 +1587,10 @@ schema. Choices worth knowing before changing them:
 * FFmpeg is the pinned static build `mwader/static-ffmpeg:9.0.2`, not
   Debian's (5.1): it has libass, and 9.0.2 is the version the xfade
   workarounds in section 12 were measured on.
-* Caption and card fonts are Liberation + DejaVu, not Microsoft's core
-  fonts (a build-time SourceForge download with licensing caveats), so
-  burned-in text can differ slightly from a Mac.
+* Caption and card fonts are bundled OFL files (`server/assets/fonts`,
+  including Liberation for Arial/Helvetica/Courier New), which the
+  browser loads too, so burned-in text matches the preview; Microsoft's
+  core fonts aren't used (a build-time download with licensing caveats).
 * compose publishes on `127.0.0.1` only, since there's no auth
   (section 18).
 * There's one `.env`, at the repo root (`.env.example` documents it),

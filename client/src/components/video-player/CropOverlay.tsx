@@ -2,11 +2,11 @@
 
 import { useClipStore } from "@/stores/clip-store";
 import { usePlayerStore } from "@/stores/player-store";
-import { CLIP_OUTPUT_SIZE } from "@/types/clips";
+import { CLIP_OUTPUT_SIZE } from "@transcriptcut/shared/types/clips";
 
 /**
  * Outlines the focused clip's crop on the player and dims what will be cut
- * away -- the same geometry as the export's crop (server lib/ffmpeg/plan.ts
+ * away -- the same geometry as the export's crop (server lib/ffmpeg/plan/
  * #buildReframeFilter): full height sliding by cropX when the source is
  * wider than the target, full width centered when it's taller.
  *

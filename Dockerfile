@@ -11,8 +11,10 @@ WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY client/package.json client/
 COPY server/package.json server/
+COPY shared/package.json shared/
 RUN pnpm install --frozen-lockfile
 
+COPY shared shared
 COPY client client
 COPY server server
 RUN pnpm --filter server db:generate \

@@ -1,11 +1,11 @@
-import { itemStartTimes, programItemDuration, type Fade, type Join, type ProgramItem } from "@/lib/timeline/program";
-import type { CardOperation } from "@/types/edit-operation";
+import { itemStartTimes, programItemDuration, type Fade, type Join, type ProgramItem } from "@transcriptcut/shared/timeline/program";
+import type { CardOperation } from "@transcriptcut/shared/types/edit-operation";
 
 /**
  * What the preview should lay over the player at a program time to show
  * transitions: a solid color at some opacity (a dip, or the episode fading
  * in/out), and/or a title card at some opacity (a crossfade into or out of
- * it). Mirrors the render's timing (lib/ffmpeg/plan.ts#layoutProgram),
+ * it). Mirrors the render's timing (lib/ffmpeg/plan/layout.ts#layoutProgram),
  * including clamping each transition to half of the items it touches.
  */
 export type TransitionLook = {

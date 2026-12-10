@@ -1,6 +1,7 @@
 import { create } from "zustand";
-import { DEFAULT_VIDEO_PROPERTIES, type VideoProperties } from "@/types/video-properties";
-import { DEFAULT_AUDIO_SETTINGS, type AudioSettings } from "@/types/audio-settings";
+import { debounced, saveProject } from "@/lib/api";
+import { DEFAULT_VIDEO_PROPERTIES, type VideoProperties } from "@transcriptcut/shared/types/video-properties";
+import { DEFAULT_AUDIO_SETTINGS, type AudioSettings } from "@transcriptcut/shared/types/audio-settings";
 import {
   DEFAULT_LOGO_OPACITY,
   DEFAULT_LOGO_PADDING_PERCENT,
@@ -87,14 +88,13 @@ const initialState = {
   logoOpacity: DEFAULT_LOGO_OPACITY,
 };
 
-let propertiesDebounceTimer: ReturnType<typeof setTimeout> | null = null;
-const PROPERTIES_DEBOUNCE_MS = 400;
-
-let logoPaddingDebounceTimer: ReturnType<typeof setTimeout> | null = null;
-const LOGO_PADDING_DEBOUNCE_MS = 400;
-
-let logoOpacityDebounceTimer: ReturnType<typeof setTimeout> | null = null;
-const LOGO_OPACITY_DEBOUNCE_MS = 400;
+/** Sliders save once they settle rather than on every step of a drag. */
+const SLIDER_SAVE_DELAY_MS = 400;
+const slidersSaveLater = (what: string) =>
+  debounced(SLIDER_SAVE_DELAY_MS, (id: string, changes: Record<string, unknown>) => saveProject(id, changes, what));
+const propertiesSaveLater = slidersSaveLater("video properties");
+const logoPaddingSaveLater = slidersSaveLater("logo padding");
+const logoOpacitySaveLater = slidersSaveLater("logo opacity");
 
 export const useProjectStore = create<ProjectStore>((set, get) => ({
   ...initialState,
@@ -103,11 +103,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     set({ name });
     const { id } = get();
     if (!id) return;
-    fetch(`/api/projects/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name }),
-    }).catch((err) => console.error("Failed to persist project name:", err));
+    saveProject(id, { name }, "project name");
   },
   setVideoUrl: (videoUrl) => set({ videoUrl }),
   setStatus: (status) => set((s) => ({ status, error: status === "error" ? s.error : null })),
@@ -117,36 +113,21 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     set({ filterId });
     const { id } = get();
     if (!id) return;
-    fetch(`/api/projects/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ filterId }),
-    }).catch((err) => console.error("Failed to persist filter:", err));
+    saveProject(id, { filterId }, "filter");
   },
 
   setProperties: (properties) => {
     set({ properties });
     const { id } = get();
     if (!id) return;
-    if (propertiesDebounceTimer) clearTimeout(propertiesDebounceTimer);
-    propertiesDebounceTimer = setTimeout(() => {
-      fetch(`/api/projects/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ properties }),
-      }).catch((err) => console.error("Failed to persist video properties:", err));
-    }, PROPERTIES_DEBOUNCE_MS);
+    propertiesSaveLater(id, { properties });
   },
 
   setAudioSettings: (audioSettings) => {
     set({ audioSettings });
     const { id } = get();
     if (!id) return;
-    fetch(`/api/projects/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ audioSettings }),
-    }).catch((err) => console.error("Failed to persist audio settings:", err));
+    saveProject(id, { audioSettings }, "audio settings");
   },
 
   setLogoUrl: (logoUrl) => set({ logoUrl }),
@@ -155,49 +136,27 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     set({ logoPosition });
     const { id } = get();
     if (!id) return;
-    fetch(`/api/projects/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ logoPosition }),
-    }).catch((err) => console.error("Failed to persist logo position:", err));
+    saveProject(id, { logoPosition }, "logo position");
   },
 
   setLogoPadding: (logoPaddingX, logoPaddingY) => {
     set({ logoPaddingX, logoPaddingY });
     const { id } = get();
     if (!id) return;
-    if (logoPaddingDebounceTimer) clearTimeout(logoPaddingDebounceTimer);
-    logoPaddingDebounceTimer = setTimeout(() => {
-      fetch(`/api/projects/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ logoPaddingX, logoPaddingY }),
-      }).catch((err) => console.error("Failed to persist logo padding:", err));
-    }, LOGO_PADDING_DEBOUNCE_MS);
+    logoPaddingSaveLater(id, { logoPaddingX, logoPaddingY });
   },
 
   setLogoOpacity: (logoOpacity) => {
     set({ logoOpacity });
     const { id } = get();
     if (!id) return;
-    if (logoOpacityDebounceTimer) clearTimeout(logoOpacityDebounceTimer);
-    logoOpacityDebounceTimer = setTimeout(() => {
-      fetch(`/api/projects/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ logoOpacity }),
-      }).catch((err) => console.error("Failed to persist logo opacity:", err));
-    }, LOGO_OPACITY_DEBOUNCE_MS);
+    logoOpacitySaveLater(id, { logoOpacity });
   },
 
   setDuration: (duration) => {
     const { id } = get();
     if (!id) return;
-    fetch(`/api/projects/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ duration }),
-    }).catch((err) => console.error("Failed to persist duration:", err));
+    saveProject(id, { duration }, "duration");
   },
 
   hydrate: (project) =>

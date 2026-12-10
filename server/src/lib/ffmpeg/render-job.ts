@@ -1,17 +1,22 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/db/client";
 import { resolveInDataDir, statAsset } from "@/lib/storage/local";
-import { computePlayableRanges } from "@/lib/timeline/cuts";
-import { buildAudioOnlyRenderArgs, buildLoudnessAnalysisArgs, buildRenderArgs } from "@/lib/ffmpeg/plan";
+import { computePlayableRanges, cutsOf, getEditedDuration } from "@transcriptcut/shared/timeline/cuts";
+import {
+  buildAudioOnlyRenderArgs,
+  buildLoudnessAnalysisArgs,
+  buildRenderArgs,
+  type RenderOverlay,
+  type RenderProgram,
+} from "@/lib/ffmpeg/plan";
 import { resolveProgramChapters, toFfmetadata } from "@/lib/publishing/chapters";
 import { clipAsCuts } from "@/lib/clips/clips";
 import { captionStyleSchema } from "@/lib/validation/caption-style";
-import { CLIP_ASPECTS, CLIP_OUTPUT_SIZE, type ClipAspect } from "@/types/clips";
-import { getEditedDuration } from "@/lib/timeline/cuts";
+import { CLIP_ASPECTS, CLIP_OUTPUT_SIZE, type ClipAspect } from "@transcriptcut/shared/types/clips";
 import { exportFormatSchema } from "@/lib/validation/publishing";
-import type { Chapter, ExportFormat } from "@/types/publishing";
+import type { Chapter, ExportFormat } from "@transcriptcut/shared/types/publishing";
 import {
   buildAudioFilterChain,
   buildLoudnessAnalysisChain,
@@ -22,7 +27,6 @@ import {
 } from "@/lib/ffmpeg/audio-filters";
 import { parseStoredAudioSettings } from "@/lib/validation/audio-settings";
 import { runFfmpeg, runFfmpegCapturingStderr } from "@/lib/ffmpeg/run";
-import type { RenderOverlay, RenderProgram } from "@/lib/ffmpeg/plan";
 import { probeVideoStream } from "@/lib/ffmpeg/probe";
 import {
   buildProgram,
@@ -32,18 +36,19 @@ import {
   isPlainProgram,
   placeOverlays,
   type CardSlot,
-} from "@/lib/timeline/program";
+} from "@transcriptcut/shared/timeline/program";
 import { toCardsAss } from "@/lib/cards/ass";
-import type { CaptionCue } from "@/lib/captions/generate";
-import { generateCaptions, splitCuesForShorts } from "@/lib/captions/generate";
-import { toAssKaraoke, toSrt } from "@/lib/captions/format";
-import { DEFAULT_CAPTION_STYLE, type CaptionStyle } from "@/lib/captions/style";
-import { DEFAULT_VIDEO_PROPERTIES } from "@/types/video-properties";
-import { toLogoPosition } from "@/lib/video/logo";
-import type { CutOperation, EditOperation } from "@/types/edit-operation";
-import type { Transcript } from "@/types/transcript";
-import type { PlayableRange } from "@/types/timeline";
-import type { AudioSettings } from "@/types/audio-settings";
+import type { CaptionCue } from "@transcriptcut/shared/captions/generate";
+import { generateCaptions, splitCuesForShorts } from "@transcriptcut/shared/captions/generate";
+import { toAssCaptions } from "@/lib/captions/format";
+import { CAPTION_FONTS_DIR } from "@/lib/captions/fonts";
+import { DEFAULT_CAPTION_STYLE, type CaptionStyle } from "@transcriptcut/shared/captions/style";
+import { DEFAULT_VIDEO_PROPERTIES, type VideoProperties } from "@transcriptcut/shared/types/video-properties";
+import { toLogoPosition } from "@transcriptcut/shared/video/logo";
+import type { PlayableRange } from "@transcriptcut/shared/types/timeline";
+import type { AudioSettings } from "@transcriptcut/shared/types/audio-settings";
+import { decodeJson, decodeOperations, decodeTranscript } from "@/lib/db/stored";
+import { trackRenderJob } from "@/lib/jobs/tracked-job";
 
 /** Close enough to the loudness target to stop correcting (in LU). */
 const LOUDNESS_TOLERANCE_LU = 0.3;
@@ -154,215 +159,245 @@ export const EXPORT_MIME_TYPES: Record<ExportFormat, string> = {
   wav: "audio/wav",
 };
 
-/**
- * Runs one render job to completion and updates its RenderJob row along the
- * way (queued -> processing -> completed/failed). Called fire-and-forget
- * from the render API route -- never awaited by the request handler, per
- * spec section 14: never block the API request on FFmpeg.
- */
-export async function runRenderJob(
-  jobId: string,
-  options: { burnInCaptions?: boolean; captionStyle?: CaptionStyle } = {}
-): Promise<void> {
-  try {
-    await prisma.renderJob.update({ where: { id: jobId }, data: { status: "processing" } });
+type RenderJobOptions = { burnInCaptions?: boolean; captionStyle?: CaptionStyle };
 
-    const job = await prisma.renderJob.findUniqueOrThrow({ where: { id: jobId }, include: { clip: true } });
-    if (job.clipId && !job.clip) throw new Error("This clip no longer exists.");
-    const clip = job.clip;
-    const project = await prisma.project.findUnique({
-      where: { id: job.projectId },
-      include: { assets: true, editOperations: true, transcript: true, publishingMeta: true },
-    });
-    if (!project) throw new Error("Project not found.");
-    const parsedFormat = exportFormatSchema.safeParse(job.format);
-    const format: ExportFormat = parsedFormat.success ? parsedFormat.data : "mp4";
-    // Clips are always video.
-    const isVideo = format === "mp4" || clip !== null;
-    if (project.duration === null) throw new Error("Video duration isn't known yet -- open the project once first.");
+/** Everything a render needs, loaded and derived once from the job's row. */
+async function loadRenderContext(jobId: string, options: RenderJobOptions) {
+  const job = await prisma.renderJob.findUniqueOrThrow({ where: { id: jobId }, include: { clip: true } });
+  if (job.clipId && !job.clip) throw new Error("This clip no longer exists.");
+  const clip = job.clip;
+  const project = await prisma.project.findUnique({
+    where: { id: job.projectId },
+    include: { assets: true, editOperations: true, transcript: true, publishingMeta: true },
+  });
+  if (!project) throw new Error("Project not found.");
+  const parsedFormat = exportFormatSchema.safeParse(job.format);
+  const format: ExportFormat = parsedFormat.success ? parsedFormat.data : "mp4";
+  // Clips are always video.
+  const isVideo = format === "mp4" || clip !== null;
+  const duration = project.duration;
+  if (duration === null) throw new Error("Video duration isn't known yet -- open the project once first.");
 
-    const originalAsset = project.assets.find((a) => a.kind === "original");
-    if (!originalAsset) throw new Error("No source video for this project.");
-    const logoAsset = project.assets.find((a) => a.kind === "logo");
+  const originalAsset = project.assets.find((a) => a.kind === "original");
+  if (!originalAsset) throw new Error("No source video for this project.");
 
-    // A clip is rendered as the project with everything outside it cut too,
-    // so the project's own edits still apply inside the clip.
-    const operations = project.editOperations.map((op) => JSON.parse(op.dataJson) as EditOperation);
-    const cuts = [
-      ...operations.filter((op): op is CutOperation => op.type === "cut"),
-      ...(clip ? clipAsCuts(clip, project.duration) : []),
-    ];
-    const playableRanges = computePlayableRanges(project.duration, cuts);
-    // Title cards and transitions play in full exports only: a clip is a standalone excerpt.
-    const built = clip ? null : buildProgram(operations, playableRanges, project.duration);
-    const cardSlots = built?.slots ?? [];
-    const program: RenderProgram | undefined =
-      built && !isPlainProgram(built)
-        ? { items: built.items, joins: built.joins, fadeIn: built.fadeIn, fadeOut: built.fadeOut }
-        : undefined;
+  // A clip is rendered as the project with everything outside it cut too,
+  // so the project's own edits still apply inside the clip.
+  const operations = decodeOperations(project.editOperations);
+  const cuts = [...cutsOf(operations), ...(clip ? clipAsCuts(clip, duration) : [])];
+  const playableRanges = computePlayableRanges(duration, cuts);
+  // Title cards and transitions play in full exports only: a clip is a standalone excerpt.
+  const built = clip ? null : buildProgram(operations, playableRanges, duration);
+  const program: RenderProgram | undefined =
+    built && !isPlainProgram(built)
+      ? { items: built.items, joins: built.joins, fadeIn: built.fadeIn, fadeOut: built.fadeOut }
+      : undefined;
 
-    const inputPath = resolveInDataDir(originalAsset.filePath);
-    const outputRelativePath = path.posix.join(
-      "projects",
-      project.id,
-      "render",
-      clip ? `clip-${jobId}.mp4` : `${jobId}.${format}`
-    );
-    const outputPath = resolveInDataDir(outputRelativePath);
-    await mkdir(path.dirname(outputPath), { recursive: true });
+  const inputPath = resolveInDataDir(originalAsset.filePath);
+  const clipFrame = clip ? CLIP_OUTPUT_SIZE[toClipAspect(clip.aspect)] : null;
+  // Every video render needs the source's frame rate (see ffmpeg/plan/).
+  // The same probe gives its size, which sizes the logo overlay and the
+  // captions' script resolution. A clip's output size is known up front,
+  // so it's used instead.
+  const sourceStream = isVideo ? await probeVideoStream(inputPath) : undefined;
 
-    let subtitlesPath: string | undefined;
-    // Word-highlight needs per-word timing/color, which plain SRT can't carry --
-    // burn it in as a self-styled .ass file with libass karaoke (\k) tags instead,
-    // and skip force_style entirely (the file's own [V4+ Styles] line already has
-    // the chosen font/size/colors/position/background baked in).
+  return {
+    jobId,
+    project,
+    clip,
+    format,
+    isVideo,
+    duration,
+    operations,
+    cuts,
+    playableRanges,
+    built,
+    cardSlots: built?.slots ?? [],
+    program,
+    inputPath,
+    clipFrame,
+    sourceStream,
+    videoDimensions: clipFrame ?? sourceStream,
     // Captions, logo and color are video-only; an MP3/WAV export skips them.
-    const burnInCaptions = clip ? clip.captions : isVideo && options.burnInCaptions;
-    const useLogo = isVideo && Boolean(logoAsset);
-    const clipAspect = clip ? toClipAspect(clip.aspect) : null;
-    const clipFrame = clipAspect ? CLIP_OUTPUT_SIZE[clipAspect] : null;
+    burnInCaptions: clip ? clip.captions : isVideo && Boolean(options.burnInCaptions),
     // Clips always use word-highlight Shorts captions, laid out for the clip's own frame.
-    const captionStyle = clip ? shortsCaptionStyle(project.captionStyleJson) : options.captionStyle;
-    const useKaraoke = burnInCaptions && captionStyle?.wordHighlight === true;
+    captionStyle: clip ? shortsCaptionStyle(project.captionStyleJson) : options.captionStyle,
+  };
+}
 
-    // Every video render needs the source's frame rate (see ffmpeg/plan.ts).
-    // The same probe gives its size, which sizes the logo overlay and
-    // converts force_style's percent-of-frame font size/margin into output
-    // pixels. A clip's output size is known up front, so it's used instead.
-    const sourceStream = isVideo ? await probeVideoStream(inputPath) : undefined;
-    const videoDimensions = clipFrame ?? sourceStream;
+type RenderContext = Awaited<ReturnType<typeof loadRenderContext>>;
 
-    // Title cards are generated at the source's own size so they join it seamlessly.
-    let cardFrame: { width: number; height: number; textPath: string } | undefined;
-    // B-roll plays in clips too (it's part of the edit inside the clip's range).
-    const placedOverlays = built?.overlays ?? placeOverlays(operations, playableRanges, []);
-    const brollOverlays: RenderOverlay[] = placedOverlays.flatMap(({ overlay, start, end }) => {
-      const asset = project.assets.find((a) => a.id === overlay.assetId && a.kind === "media");
-      if (!asset) return [];
-      return [
-        {
-          path: resolveInDataDir(asset.filePath),
-          image: asset.mimeType.startsWith("image/"),
-          start,
-          end,
-          offset: overlay.offset ?? 0,
-          mode: overlay.mode,
-          corner: overlay.corner ?? "bottom-right",
-        },
-      ];
-    });
+/** A file next to the render's output, named after the job. */
+function renderFile(ctx: RenderContext, name: string): string {
+  return resolveInDataDir(path.posix.join("projects", ctx.project.id, "render", name));
+}
 
-    if (program && cardSlots.length > 0 && sourceStream) {
-      const textPath = resolveInDataDir(path.posix.join("projects", project.id, "render", `${jobId}.cards.ass`));
-      await writeFile(textPath, toCardsAss(cardStartTimes(program.items), sourceStream), "utf-8");
-      cardFrame = { width: sourceStream.width, height: sourceStream.height, textPath };
-    }
+/** The captions' .ass, laid out for the output frame (format.ts#toAssCaptions). */
+async function writeCaptions(ctx: RenderContext): Promise<string> {
+  const { project, clip, clipFrame, videoDimensions } = ctx;
+  if (!project.transcript) throw new Error("Captions were requested but this project has no transcript.");
+  if (!videoDimensions) throw new Error("Captions were requested but the video's size is unknown.");
+  const transcript = decodeTranscript(project.transcript);
+  const sentenceCues = cuesToProgramTime(generateCaptions(transcript, ctx.cuts, ctx.duration), ctx.cardSlots);
+  const cues = clip ? splitCuesForShorts(sentenceCues) : sentenceCues;
+  const frame = clipFrame
+    ? { ...clipFrame, ...SHORTS_CAPTION_MARGINS }
+    : { width: videoDimensions.width, height: videoDimensions.height };
+  const captionsPath = renderFile(ctx, `${ctx.jobId}.ass`);
+  await writeFile(captionsPath, toAssCaptions(cues, ctx.captionStyle ?? DEFAULT_CAPTION_STYLE, frame), "utf-8");
+  return captionsPath;
+}
 
-    const hasPads = program?.items.some((item) => item.kind === "source" && item.pad) ?? false;
-    const padFrame = hasPads && sourceStream ? { width: sourceStream.width, height: sourceStream.height } : undefined;
+/** Every title card's text, at the source's own size so the cards join it seamlessly. */
+async function writeCardText(ctx: RenderContext): Promise<{ width: number; height: number; textPath: string } | undefined> {
+  const { program, sourceStream } = ctx;
+  if (!program || ctx.cardSlots.length === 0 || !sourceStream) return undefined;
+  const textPath = renderFile(ctx, `${ctx.jobId}.cards.ass`);
+  await writeFile(textPath, toCardsAss(cardStartTimes(program.items), sourceStream), "utf-8");
+  return { width: sourceStream.width, height: sourceStream.height, textPath };
+}
 
-    if (burnInCaptions) {
-      if (!project.transcript) throw new Error("Captions were requested but this project has no transcript.");
-      const transcript: Transcript = {
-        id: project.transcript.id,
-        segments: JSON.parse(project.transcript.segmentsJson),
-      };
-      const sentenceCues = cuesToProgramTime(generateCaptions(transcript, cuts, project.duration), cardSlots);
-      const cues = clip ? splitCuesForShorts(sentenceCues) : sentenceCues;
-      const subtitleExt = useKaraoke ? "ass" : "srt";
-      const subtitleRelativePath = path.posix.join("projects", project.id, "render", `${jobId}.${subtitleExt}`);
-      subtitlesPath = resolveInDataDir(subtitleRelativePath);
-      const contents = useKaraoke
-        ? toAssKaraoke(
-            cues,
-            captionStyle ?? DEFAULT_CAPTION_STYLE,
-            clipFrame ? { ...clipFrame, ...SHORTS_CAPTION_MARGINS } : undefined
-          )
-        : toSrt(cues);
-      await writeFile(subtitlesPath, contents, "utf-8");
-    }
+/**
+ * Episode title + chapter markers, embedded so podcast apps and players
+ * show them. Chapters are stored in source time and placed on the edited
+ * timeline here, so they follow whatever cuts were made after generation.
+ */
+async function writeMetadata(ctx: RenderContext): Promise<string> {
+  const { project, playableRanges, cardSlots } = ctx;
+  const chapters = decodeJson<Chapter[]>(project.publishingMeta?.chaptersJson) ?? [];
+  const metadataPath = renderFile(ctx, `${ctx.jobId}.ffmeta`);
+  const contents = toFfmetadata(
+    resolveProgramChapters(chapters, playableRanges, cardSlots),
+    getEditedDuration(playableRanges) + cardsDuration(cardSlots),
+    project.name
+  );
+  await writeFile(metadataPath, contents, "utf-8");
+  return metadataPath;
+}
 
-    const audioSettings = parseStoredAudioSettings(project.audioSettingsJson);
-    const audioFilter = buildAudioFilterChain(
-      audioSettings,
-      await resolveLoudnessGain(inputPath, playableRanges, audioSettings, jobId, program)
-    );
+/** B-roll placed on the program; it plays in clips too (it's part of the edit inside the clip). */
+function brollOverlays(ctx: RenderContext): RenderOverlay[] {
+  const placed = ctx.built?.overlays ?? placeOverlays(ctx.operations, ctx.playableRanges, []);
+  return placed.flatMap(({ overlay, start, end }) => {
+    const asset = ctx.project.assets.find((a) => a.id === overlay.assetId && a.kind === "media");
+    if (!asset) return [];
+    return [
+      {
+        path: resolveInDataDir(asset.filePath),
+        image: asset.mimeType.startsWith("image/"),
+        start,
+        end,
+        offset: overlay.offset ?? 0,
+        mode: overlay.mode,
+        corner: overlay.corner ?? "bottom-right",
+      },
+    ];
+  });
+}
 
-    // Episode title + chapter markers, embedded so podcast apps and players
-    // show them. Chapters are stored in source time and placed on the edited
-    // timeline here, so they follow whatever cuts were made after generation.
-    const chapters: Chapter[] = project.publishingMeta?.chaptersJson
-      ? JSON.parse(project.publishingMeta.chaptersJson)
-      : [];
-    // Clips are standalone excerpts: the episode's chapters and title don't apply.
-    let metadataPath: string | undefined;
-    if (!clip) {
-      metadataPath = resolveInDataDir(path.posix.join("projects", project.id, "render", `${jobId}.ffmeta`));
-      await writeFile(
-        metadataPath,
-        toFfmetadata(
-          resolveProgramChapters(chapters, playableRanges, cardSlots),
-          getEditedDuration(playableRanges) + cardsDuration(cardSlots),
-          project.name
-        ),
-        "utf-8"
+/**
+ * Runs one render job to completion, tracked on its RenderJob row
+ * (lib/jobs/tracked-job.ts). Called fire-and-forget from the render API
+ * route -- never awaited by the request handler, per spec section 14:
+ * never block the API request on FFmpeg.
+ */
+export async function runRenderJob(jobId: string, options: RenderJobOptions = {}): Promise<void> {
+  // Files the render writes for ffmpeg to read; removed when the job ends.
+  const scratch: string[] = [];
+  const keep = (file: string) => (scratch.push(file), file);
+  try {
+    await trackRenderJob("Render", jobId, async () => {
+      const ctx = await loadRenderContext(jobId, options);
+      const { project, clip, format, inputPath, playableRanges, program, sourceStream, clipFrame } = ctx;
+
+      const outputRelativePath = path.posix.join(
+        "projects",
+        project.id,
+        "render",
+        clip ? `clip-${jobId}.mp4` : `${jobId}.${format}`
       );
-    }
+      const outputPath = resolveInDataDir(outputRelativePath);
+      await mkdir(path.dirname(outputPath), { recursive: true });
 
-    const args = isVideo
-      ? buildRenderArgs({
-          inputPath,
-          outputPath,
-          playableRanges,
-          filterId: project.filterId,
-          properties: project.propertiesJson ? JSON.parse(project.propertiesJson) : DEFAULT_VIDEO_PROPERTIES,
-          srtPath: subtitlesPath,
-          captionStyle: subtitlesPath && !useKaraoke ? (captionStyle ?? DEFAULT_CAPTION_STYLE) : undefined,
-          logoPath: useLogo ? resolveInDataDir(logoAsset!.filePath) : undefined,
-          logoPosition: useLogo ? toLogoPosition(project.logoPosition) : undefined,
-          logoPaddingX: useLogo ? project.logoPaddingX : undefined,
-          logoPaddingY: useLogo ? project.logoPaddingY : undefined,
-          logoOpacity: useLogo ? project.logoOpacity : undefined,
-          videoWidth: videoDimensions?.width,
-          videoHeight: videoDimensions?.height,
-          audioFilter,
-          metadataPath,
-          reframe: clip && clipFrame ? { ...clipFrame, cropX: clip.cropX } : undefined,
-          frameRate: sourceStream!.fps,
-          program,
-          cardFrame,
-          padFrame,
-          broll:
-            sourceStream && brollOverlays.length > 0
-              ? { frame: { width: sourceStream.width, height: sourceStream.height }, overlays: brollOverlays }
-              : undefined,
-        })
-      : buildAudioOnlyRenderArgs({ inputPath, outputPath, playableRanges, program, audioFilter, format, metadataPath });
-    await runFfmpeg(args);
+      const captionsPath = ctx.burnInCaptions ? keep(await writeCaptions(ctx)) : undefined;
+      const cardFrame = await writeCardText(ctx);
+      if (cardFrame) keep(cardFrame.textPath);
+      // Clips are standalone excerpts: the episode's chapters and title don't apply.
+      const metadataPath = clip ? undefined : keep(await writeMetadata(ctx));
 
-    const stats = await statAsset(outputRelativePath);
-    await prisma.asset.create({
-      data: {
-        projectId: project.id,
-        kind: "render",
-        filePath: outputRelativePath,
-        mimeType: clip ? "video/mp4" : EXPORT_MIME_TYPES[format],
-        sizeBytes: stats.size,
-      },
-    });
+      const hasPads = program?.items.some((item) => item.kind === "source" && item.pad) ?? false;
+      const padFrame = hasPads && sourceStream ? { width: sourceStream.width, height: sourceStream.height } : undefined;
 
-    await prisma.renderJob.update({
-      where: { id: jobId },
-      data: { status: "completed", outputPath: outputRelativePath, error: null },
+      const audioSettings = parseStoredAudioSettings(project.audioSettingsJson);
+      const audioFilter = buildAudioFilterChain(
+        audioSettings,
+        await resolveLoudnessGain(inputPath, playableRanges, audioSettings, jobId, program)
+      );
+
+      // Not isVideo, spelled out so TypeScript narrows the format to an audio one.
+      if (format !== "mp4" && !clip) {
+        await runFfmpeg(
+          buildAudioOnlyRenderArgs({ inputPath, outputPath, playableRanges, program, audioFilter, format, metadataPath })
+        );
+      } else {
+        // A video export renders its audio first, in a separate audio-only
+        // pass, and the encode only muxes it in -- keeping the per-cut audio
+        // chains and cleanup out of the video graph (see
+        // plan/index.ts#buildRenderArgs, audioPath). Float PCM, so the only
+        // lossy step is still the final AAC.
+        const audioPath = keep(renderFile(ctx, `${jobId}.audio.mka`));
+        await runFfmpeg(
+          buildAudioOnlyRenderArgs({ inputPath, outputPath: audioPath, playableRanges, program, audioFilter, format: "pcm" })
+        );
+
+        const logoAsset = project.assets.find((a) => a.kind === "logo");
+        const broll = brollOverlays(ctx);
+        await runFfmpeg(
+          buildRenderArgs({
+            inputPath,
+            outputPath,
+            playableRanges,
+            filterId: project.filterId,
+            properties: decodeJson<VideoProperties>(project.propertiesJson) ?? DEFAULT_VIDEO_PROPERTIES,
+            captionsPath,
+            fontsDir: CAPTION_FONTS_DIR,
+            ...(logoAsset && {
+              logoPath: resolveInDataDir(logoAsset.filePath),
+              logoPosition: toLogoPosition(project.logoPosition),
+              logoPaddingX: project.logoPaddingX,
+              logoPaddingY: project.logoPaddingY,
+              logoOpacity: project.logoOpacity,
+            }),
+            videoWidth: ctx.videoDimensions?.width,
+            videoHeight: ctx.videoDimensions?.height,
+            audioPath,
+            metadataPath,
+            reframe: clip && clipFrame ? { ...clipFrame, cropX: clip.cropX } : undefined,
+            frameRate: sourceStream!.fps,
+            program,
+            cardFrame,
+            padFrame,
+            broll:
+              sourceStream && broll.length > 0
+                ? { frame: { width: sourceStream.width, height: sourceStream.height }, overlays: broll }
+                : undefined,
+          })
+        );
+      }
+
+      const stats = await statAsset(outputRelativePath);
+      await prisma.asset.create({
+        data: {
+          projectId: project.id,
+          kind: "render",
+          filePath: outputRelativePath,
+          mimeType: clip ? "video/mp4" : EXPORT_MIME_TYPES[format],
+          sizeBytes: stats.size,
+        },
+      });
+      return { outputPath: outputRelativePath };
     });
-  } catch (err) {
-    logger.error(`Render job ${jobId} failed:`, err);
-    await prisma.renderJob.update({
-      where: { id: jobId },
-      data: {
-        status: "failed",
-        error: err instanceof Error ? err.message : "Render failed for an unknown reason.",
-      },
-    });
+  } finally {
+    await Promise.all(scratch.map((file) => rm(file, { force: true }).catch(() => {})));
   }
 }

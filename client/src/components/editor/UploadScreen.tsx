@@ -6,20 +6,12 @@ import { ChevronLeft } from "lucide-react";
 import { useProjectStore } from "@/stores/project-store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { api, errorMessage, waitForJob, type JobStatus } from "@/lib/api";
 
-type ApiError = { success: false; error: { code: string; message: string } };
-
-async function postJson<T>(url: string, body: unknown): Promise<T | ApiError> {
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  return res.json();
-}
+type UploadAnswer = { success: true } | { success: false; error: { message: string } };
 
 type TranscriptionJob = {
-  status: "queued" | "processing" | "completed" | "failed";
+  status: JobStatus;
   totalChunks: number;
   completedChunks: number;
   error: string | null;
@@ -35,7 +27,7 @@ function uploadWithProgress(
   url: string,
   file: File,
   onProgress: (fraction: number) => void
-): Promise<{ success: true } | ApiError> {
+): Promise<UploadAnswer> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", url);
@@ -55,22 +47,6 @@ function uploadWithProgress(
   });
 }
 
-/** Polls a background transcription job until it finishes, reporting chunk progress along the way. */
-async function waitForTranscription(
-  projectId: string,
-  jobId: string,
-  onProgress: (job: TranscriptionJob) => void
-): Promise<TranscriptionJob> {
-  for (;;) {
-    const res = await fetch(`/api/projects/${projectId}/transcribe/${jobId}`);
-    const data: { success: true; job: TranscriptionJob } | ApiError = await res.json();
-    if (!data.success) throw new Error(data.error.message);
-    onProgress(data.job);
-    if (data.job.status === "completed" || data.job.status === "failed") return data.job;
-    await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS));
-  }
-}
-
 export function UploadScreen() {
   const navigate = useNavigate();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -86,14 +62,16 @@ export function UploadScreen() {
   const handleFileSelected = async (file: File) => {
     setStatus("creating");
 
-    const created = await postJson<{ success: true; project: { id: string } }>("/api/projects", {
-      name: nameDraft || "Untitled Project",
-    });
-    if (!created.success) {
-      setErrorState(created.error.message);
+    let projectId: string;
+    try {
+      const created = await api.post<{ project: { id: string } }>("/api/projects", {
+        name: nameDraft || "Untitled Project",
+      });
+      projectId = created.project.id;
+    } catch (err) {
+      setErrorState(errorMessage(err, "Could not create the project. Is the server running?"));
       return;
     }
-    const projectId = created.project.id;
 
     setStatus("uploading");
     setUploadFraction(0);
@@ -115,23 +93,18 @@ export function UploadScreen() {
     setStatus("transcribing");
     setChunkProgress(null);
     try {
-      const started = await postJson<{ success: true; jobId: string }>(
-        `/api/projects/${projectId}/transcribe`,
-        {}
-      );
-      if (!started.success) {
-        setErrorState(started.error.message);
-        return;
-      }
-      const job = await waitForTranscription(projectId, started.jobId, (j) =>
-        setChunkProgress(j.totalChunks > 0 ? { done: j.completedChunks, total: j.totalChunks } : null)
-      );
+      const { jobId } = await api.post<{ jobId: string }>(`/api/projects/${projectId}/transcribe`, {});
+      const job = await waitForJob<TranscriptionJob>(`/api/projects/${projectId}/transcribe/${jobId}`, {
+        intervalMs: POLL_INTERVAL_MS,
+        onProgress: (j) =>
+          setChunkProgress(j.totalChunks > 0 ? { done: j.completedChunks, total: j.totalChunks } : null),
+      });
       if (job.status === "failed") {
         setErrorState("The video could not be transcribed. Please try again.");
         return;
       }
-    } catch {
-      setErrorState("Could not reach the transcription service. Try again.");
+    } catch (err) {
+      setErrorState(errorMessage(err, "Could not reach the transcription service. Try again."));
       return;
     }
 

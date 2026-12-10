@@ -1,5 +1,5 @@
 import { assTimestamp, escapeAssText } from "@/lib/captions/format";
-import { hexToAssColor } from "@/lib/captions/style";
+import { ASS_LINE_PER_EM, CAPTION_FONT_INFO, hexToAssColor } from "@transcriptcut/shared/captions/style";
 import {
   CARD_FONT,
   CARD_SECONDARY_OPACITY,
@@ -8,8 +8,8 @@ import {
   cardTextColor,
   layoutCard,
   type CardLine,
-} from "@/lib/cards/layout";
-import type { CardOperation } from "@/types/edit-operation";
+} from "@transcriptcut/shared/cards/layout";
+import type { CardOperation } from "@transcriptcut/shared/types/edit-operation";
 
 /** Numpad alignment for each anchor: bottom-center, top-center, center. */
 const ALIGNMENT: Record<CardLine["anchor"], number> = { above: 2, below: 8, center: 5 };
@@ -18,8 +18,9 @@ const ALIGNMENT: Record<CardLine["anchor"], number> = { above: 2, below: 8, cent
  * One .ass file with the text of every title card, timed on the program
  * timeline, burned in over the rendered program in a single subtitles pass
  * (the cards' solid backgrounds come from ffmpeg's color source -- see
- * lib/ffmpeg/plan.ts). PlayResX/Y is the output size, so lib/cards/layout.ts's
- * percentages land where the preview puts them.
+ * lib/ffmpeg/plan/). PlayResX/Y is the output size, so lib/cards/layout.ts's
+ * percentages land where the preview puts them. Lines wrap greedily
+ * (WrapStyle 1), like the browser.
  *
  * Card text was already refused at the API if it held braces, backslashes
  * or control characters; escapeAssText strips them again here anyway, since
@@ -42,7 +43,8 @@ export function toCardsAss(
     return layoutCard(card).map((line) => {
       const x = Math.round(width / 2);
       const y = Math.round((line.yPercent / 100) * height);
-      const size = Math.round((line.sizePercent / 100) * height);
+      // sizePercent is the preview's em; libass's \fs is the font's line height (see ASS_LINE_PER_EM).
+      const size = Math.round((line.sizePercent / 100) * height * ASS_LINE_PER_EM[CARD_FONT]);
       const tags = [
         `\\an${ALIGNMENT[line.anchor]}`,
         `\\pos(${x},${y})`,
@@ -59,13 +61,13 @@ export function toCardsAss(
 
   return `[Script Info]
 ScriptType: v4.00+
-WrapStyle: 0
+WrapStyle: 1
 PlayResX: ${width}
 PlayResY: ${height}
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Card,${CARD_FONT},${Math.round(height * 0.08)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,5,${marginH},${marginH},0,1
+Style: Card,${CAPTION_FONT_INFO[CARD_FONT].assFamily},${Math.round(height * 0.08)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,5,${marginH},${marginH},0,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text

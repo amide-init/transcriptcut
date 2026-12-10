@@ -1,13 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Download, Play, Sparkles, X } from "lucide-react";
 import { useProjectStore } from "@/stores/project-store";
 import { usePlayerStore } from "@/stores/player-store";
 import { useTranscriptStore } from "@/stores/transcript-store";
 import { useClipStore } from "@/stores/clip-store";
 import { Button } from "@/components/ui/button";
-import { CLIP_ASPECTS, CLIP_MAX_SECONDS, CLIP_MIN_SECONDS, type Clip } from "@/types/clips";
+import { CLIP_ASPECTS, CLIP_MAX_SECONDS, CLIP_MIN_SECONDS, type Clip } from "@transcriptcut/shared/types/clips";
+import { api, errorMessage, isAbort, type JobStatus } from "@/lib/api";
+import { useJobPolling } from "@/lib/useJobPolling";
+import { Segmented, Slider, SwitchField } from "@/components/ui/panel-controls";
 
 type ClipsResponse = { success: true; clips: Clip[] } | { success: false; error: { message: string } };
 type RenderState =
@@ -15,7 +18,7 @@ type RenderState =
   | { status: "done"; downloadUrl: string }
   | { status: "failed"; message: string };
 
-const POLL_INTERVAL_MS = 2000;
+type RenderJob = { status: JobStatus; error: string | null; downloadUrl: string | null };
 
 function formatTime(seconds: number): string {
   const total = Math.max(0, Math.floor(seconds));
@@ -83,28 +86,18 @@ function ClipCard({
 
       {focused && (
         <div className="flex flex-col gap-2 px-1" onClick={(e) => e.stopPropagation()}>
-          <div className="flex gap-1 rounded-md bg-muted p-0.5">
-            {CLIP_ASPECTS.map((aspect) => (
-              <button
-                key={aspect}
-                type="button"
-                onClick={() => {
-                  onChange({ aspect });
-                  setFocused({ id: clip.id, aspect, cropX });
-                }}
-                className={`flex-1 rounded px-2 py-1 transition-colors ${
-                  aspect === clip.aspect ? "bg-primary/15 text-primary" : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {aspect}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            options={CLIP_ASPECTS}
+            value={clip.aspect}
+            onChange={(aspect) => {
+              onChange({ aspect });
+              setFocused({ id: clip.id, aspect, cropX });
+            }}
+          />
           {clip.aspect !== "16:9" && (
             <label className="flex flex-col gap-1">
               <span className="text-muted-foreground">Crop position (outlined on the video)</span>
-              <input
-                type="range"
+              <Slider
                 min={0}
                 max={1}
                 step={0.01}
@@ -116,19 +109,15 @@ function ClipCard({
                 }}
                 onPointerUp={() => onChange({ cropX })}
                 onKeyUp={() => onChange({ cropX })}
-                className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/20 accent-primary"
               />
             </label>
           )}
-          <label className="flex items-center gap-1.5">
-            <input
-              type="checkbox"
-              checked={clip.captions}
-              onChange={(e) => onChange({ captions: e.target.checked })}
-              className="accent-primary"
-            />
-            Burn in captions (Shorts style)
-          </label>
+          <SwitchField
+            label="Burn in captions"
+            hint="Shorts style: a few words at a time"
+            checked={clip.captions}
+            onChange={(captions) => onChange({ captions })}
+          />
           <div className="flex items-center gap-2">
             <Button size="sm" onClick={onRender} disabled={render?.status === "rendering"}>
               {render?.status === "rendering" ? "Rendering…" : render?.status === "done" ? "Re-render" : "Render clip"}
@@ -169,15 +158,10 @@ export function ClipsPanel() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [renders, setRenders] = useState<Record<string, RenderState>>({});
-  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  // Each clip renders on its own, so their polls run side by side.
+  const pollJob = useJobPolling({ concurrent: true });
 
-  useEffect(() => {
-    const pending = timers.current;
-    return () => {
-      pending.forEach(clearTimeout);
-      setFocused(null);
-    };
-  }, [setFocused]);
+  useEffect(() => () => setFocused(null), [setFocused]);
 
   const call = useCallback(
     async (path: string, method: string, body?: unknown) => {
@@ -236,46 +220,20 @@ export function ClipsPanel() {
     seek(clip.sourceStart);
   };
 
-  const pollRender = (clipId: string, jobId: string) => {
-    const timer = setTimeout(async () => {
-      try {
-        const res = await fetch(`/api/projects/${projectId}/render/${jobId}`);
-        const data:
-          | { success: true; job: { status: string; error: string | null; downloadUrl: string | null } }
-          | { success: false; error: { message: string } } = await res.json();
-        if (!data.success) {
-          setRenders((r) => ({ ...r, [clipId]: { status: "failed", message: data.error.message } }));
-        } else if (data.job.status === "completed" && data.job.downloadUrl) {
-          setRenders((r) => ({ ...r, [clipId]: { status: "done", downloadUrl: data.job.downloadUrl! } }));
-        } else if (data.job.status === "failed") {
-          setRenders((r) => ({ ...r, [clipId]: { status: "failed", message: data.job.error ?? "Render failed." } }));
-        } else {
-          pollRender(clipId, jobId);
-        }
-      } catch {
-        pollRender(clipId, jobId);
-      }
-    }, POLL_INTERVAL_MS);
-    timers.current.push(timer);
-  };
-
   const renderClip = async (clip: Clip) => {
+    const fail = (message: string) => setRenders((r) => ({ ...r, [clip.id]: { status: "failed", message } }));
     try {
-      const res = await fetch(`/api/projects/${projectId}/render`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ clipId: clip.id }),
-      });
-      const data: { success: true; jobId: string } | { success: false; error: { message: string } } =
-        await res.json();
-      if (!data.success) {
-        setRenders((r) => ({ ...r, [clip.id]: { status: "failed", message: data.error.message } }));
-        return;
+      const { jobId } = await api.post<{ jobId: string }>(`/api/projects/${projectId}/render`, { clipId: clip.id });
+      setRenders((r) => ({ ...r, [clip.id]: { status: "rendering", jobId } }));
+      const job = await pollJob<RenderJob>(`/api/projects/${projectId}/render/${jobId}`);
+      if (job.status === "completed" && job.downloadUrl) {
+        const downloadUrl = job.downloadUrl;
+        setRenders((r) => ({ ...r, [clip.id]: { status: "done", downloadUrl } }));
+      } else {
+        fail(job.error ?? "Render failed.");
       }
-      setRenders((r) => ({ ...r, [clip.id]: { status: "rendering", jobId: data.jobId } }));
-      pollRender(clip.id, data.jobId);
-    } catch {
-      setRenders((r) => ({ ...r, [clip.id]: { status: "failed", message: "Could not start the render." } }));
+    } catch (err) {
+      if (!isAbort(err)) fail(errorMessage(err, "Could not start the render."));
     }
   };
 

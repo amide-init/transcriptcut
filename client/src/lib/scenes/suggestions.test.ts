@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { operationsForSuggestions, suggestionsFromChapters } from "@/lib/scenes/suggestions";
-import type { EditOperation } from "@/types/edit-operation";
+import type { EditOperation } from "@transcriptcut/shared/types/edit-operation";
 
 const words = [
   { start: 0, end: 1 },

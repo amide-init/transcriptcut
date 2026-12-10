@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { toCardsAss } from "@/lib/cards/ass";
-import { cardTextColor, cardTextOpacity, layoutCard } from "@/lib/cards/layout";
-import type { CardOperation } from "@/types/edit-operation";
+import { cardTextColor, cardTextOpacity, layoutCard } from "@transcriptcut/shared/cards/layout";
+import type { CardOperation } from "@transcriptcut/shared/types/edit-operation";
 
 const card: CardOperation = {
   id: "c1",
@@ -55,8 +55,9 @@ describe("cardTextOpacity", () => {
 describe("toCardsAss", () => {
   const ass = toCardsAss([{ start: 12.5, card }], { width: 1920, height: 1080 });
 
-  it("uses the output size as the script resolution", () => {
+  it("uses the output size as the script resolution and wraps lines like the browser", () => {
     expect(ass).toContain("PlayResX: 1920\nPlayResY: 1080");
+    expect(ass).toContain("WrapStyle: 1");
   });
 
   it("times each line to the card's slot on the program timeline", () => {
@@ -66,7 +67,8 @@ describe("toCardsAss", () => {
   });
 
   it("positions lines as percentages of the frame, in white on a dark card", () => {
-    expect(ass).toContain("\\an8\\pos(960,497)\\fs86\\b1");
+    // 8% of 1080 is the preview's em; \\fs is Arial's line height, 1.1172 of that.
+    expect(ass).toContain("\\an8\\pos(960,497)\\fs97\\b1");
     expect(ass).toContain("\\c&HFFFFFF&");
   });
 

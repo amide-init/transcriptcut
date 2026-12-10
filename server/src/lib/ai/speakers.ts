@@ -1,4 +1,4 @@
-import type { Transcript, TranscriptSegment, TranscriptWord } from "@/types/transcript";
+import type { Transcript, TranscriptSegment, TranscriptWord } from "@transcriptcut/shared/types/transcript";
 
 /**
  * Speaker detection glue: merging per-chunk diarization results and laying

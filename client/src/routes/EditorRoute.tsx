@@ -3,11 +3,12 @@ import { useParams } from "react-router-dom";
 import { EditorHydrator } from "@/components/editor/EditorHydrator";
 import { NotFoundRoute } from "@/routes/NotFoundRoute";
 import { toLogoPosition } from "@/lib/video/logo";
-import type { Transcript } from "@/types/transcript";
-import type { EditOperation } from "@/types/edit-operation";
-import type { CaptionStyle } from "@/lib/captions/style";
-import type { VideoProperties } from "@/types/video-properties";
-import type { AudioSettings } from "@/types/audio-settings";
+import type { Transcript } from "@transcriptcut/shared/types/transcript";
+import type { EditOperation } from "@transcriptcut/shared/types/edit-operation";
+import type { CaptionStyle } from "@transcriptcut/shared/captions/style";
+import type { VideoProperties } from "@transcriptcut/shared/types/video-properties";
+import type { AudioSettings } from "@transcriptcut/shared/types/audio-settings";
+import { api, ApiError } from "@/lib/api";
 
 type ProjectDetailResponse = {
   success: true;
@@ -48,18 +49,13 @@ export function EditorRoute() {
     let cancelled = false;
     setState({ status: "loading" });
 
-    fetch(`/api/projects/${projectId}`)
-      .then(async (res) => {
-        if (res.status === 404) return { status: "not-found" as const };
-        if (!res.ok) return { status: "error" as const };
-        const data: ProjectDetailResponse = await res.json();
-        return { status: "loaded" as const, ...data };
+    api
+      .get<ProjectDetailResponse>(`/api/projects/${projectId}`)
+      .then((data) => {
+        if (!cancelled) setState({ status: "loaded", ...data });
       })
-      .then((next) => {
-        if (!cancelled) setState(next);
-      })
-      .catch(() => {
-        if (!cancelled) setState({ status: "error" });
+      .catch((err) => {
+        if (!cancelled) setState({ status: err instanceof ApiError && err.status === 404 ? "not-found" : "error" });
       });
 
     return () => {

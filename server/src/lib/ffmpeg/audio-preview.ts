@@ -1,16 +1,17 @@
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
-import { logger } from "@/lib/logger";
+import { trackRenderJob } from "@/lib/jobs/tracked-job";
 import { prisma } from "@/lib/db/client";
 import { resolveInDataDir } from "@/lib/storage/local";
-import { computePlayableRanges } from "@/lib/timeline/cuts";
+import { computePlayableRanges, cutsOf } from "@transcriptcut/shared/timeline/cuts";
 import { buildAudioOnlyRenderArgs } from "@/lib/ffmpeg/plan";
 import { buildAudioFilterChain } from "@/lib/ffmpeg/audio-filters";
 import { runFfmpeg } from "@/lib/ffmpeg/run";
 import { resolveLoudnessGain } from "@/lib/ffmpeg/render-job";
-import type { AudioSettings } from "@/types/audio-settings";
-import type { CutOperation, EditOperation } from "@/types/edit-operation";
+import type { AudioSettings } from "@transcriptcut/shared/types/audio-settings";
+
 import { previewWindow } from "@/lib/timeline/preview-window";
+import { decodeOperations } from "@/lib/db/stored";
 
 /** Length of the before/after sample, in edited (post-cut) seconds. */
 export const AUDIO_PREVIEW_SECONDS = 15;
@@ -44,9 +45,8 @@ export async function deleteAudioPreviewFiles(projectId: string, jobId: string):
  * Runs fire-and-forget from the route, tracked on its RenderJob row
  * (kind "audio-preview"), like a normal export.
  */
-export async function runAudioPreviewJob(jobId: string, start: number, settings: AudioSettings): Promise<void> {
-  try {
-    const job = await prisma.renderJob.update({ where: { id: jobId }, data: { status: "processing" } });
+export function runAudioPreviewJob(jobId: string, start: number, settings: AudioSettings): Promise<void> {
+  return trackRenderJob("Audio preview", jobId, async (job) => {
     const project = await prisma.project.findUnique({
       where: { id: job.projectId },
       include: { assets: true, editOperations: true },
@@ -56,9 +56,7 @@ export async function runAudioPreviewJob(jobId: string, start: number, settings:
     const originalAsset = project.assets.find((a) => a.kind === "original");
     if (!originalAsset) throw new Error("No source video for this project.");
 
-    const cuts = project.editOperations
-      .map((op) => JSON.parse(op.dataJson) as EditOperation)
-      .filter((op): op is CutOperation => op.type === "cut");
+    const cuts = cutsOf(decodeOperations(project.editOperations));
     const window = previewWindow(computePlayableRanges(project.duration, cuts), start, AUDIO_PREVIEW_SECONDS);
     if (window.length === 0) throw new Error("Nothing to preview -- the entire video has been cut.");
 
@@ -79,15 +77,6 @@ export async function runAudioPreviewJob(jobId: string, start: number, settings:
       })
     );
 
-    await prisma.renderJob.update({
-      where: { id: jobId },
-      data: { status: "completed", outputPath: paths.after, error: null },
-    });
-  } catch (err) {
-    logger.error(`Audio preview ${jobId} failed:`, err);
-    await prisma.renderJob.update({
-      where: { id: jobId },
-      data: { status: "failed", error: err instanceof Error ? err.message : "Preview failed for an unknown reason." },
-    });
-  }
+    return { outputPath: paths.after };
+  });
 }

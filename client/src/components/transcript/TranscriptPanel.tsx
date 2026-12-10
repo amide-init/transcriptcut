@@ -11,13 +11,13 @@ import { Input } from "@/components/ui/input";
 import { SpeakerLabel } from "@/components/transcript/SpeakerLabel";
 import { SpeakersBar } from "@/components/transcript/SpeakersBar";
 import { listSpeakers, speakerColor } from "@/lib/transcript/speakers";
-import { splitIntoSentences } from "@/lib/timeline/sentences";
-import { cutsOverlapping, isWordCut, isFullyCut, padCutStart, wordSpanBounds } from "@/lib/timeline/cuts";
+import { splitIntoSentences } from "@transcriptcut/shared/timeline/sentences";
+import { cutsOf, cutsOverlapping, isFullyCut, isWordCut, padCutStart, wordSpanBounds } from "@transcriptcut/shared/timeline/cuts";
 import { gapBefore, sceneColor, type Scene } from "@/lib/timeline/scenes";
 import { useScenes } from "@/lib/timeline/useScenes";
 import { formatTimecode } from "@/lib/timeline/format";
-import type { CutOperation } from "@/types/edit-operation";
-import type { TranscriptSegment } from "@/types/transcript";
+import type { TranscriptSegment } from "@transcriptcut/shared/types/transcript";
+import { api } from "@/lib/api";
 
 export function TranscriptPanel() {
   const [searchOpen, setSearchOpen] = useState(false);
@@ -39,7 +39,7 @@ export function TranscriptPanel() {
   const addCut = useTimelineStore((s) => s.addCut);
   const removeOperations = useTimelineStore((s) => s.removeOperations);
   const cuts = useMemo(
-    () => operations.filter((op): op is CutOperation => op.type === "cut"),
+    () => cutsOf(operations),
     [operations]
   );
 
@@ -112,11 +112,9 @@ export function TranscriptPanel() {
   const handleSpeakerChange = (segmentId: string, speaker: string | null) => {
     setSegmentSpeaker(segmentId, speaker);
     if (!projectId) return;
-    fetch(`/api/projects/${projectId}/transcript`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ segmentId, speaker }),
-    }).catch((err) => console.error("Failed to persist speaker:", err));
+    api
+      .patch(`/api/projects/${projectId}/transcript`, { segmentId, speaker })
+      .catch((err) => console.error("Failed to save speaker:", err));
   };
 
   return (

@@ -5,6 +5,8 @@ import { Trash2 } from "lucide-react";
 import { useProjectStore } from "@/stores/project-store";
 import { LOGO_POSITIONS, type LogoPosition } from "@/lib/video/logo";
 import { Button } from "@/components/ui/button";
+import { Chip, Field, PanelSection, Slider } from "@/components/ui/panel-controls";
+import { api, errorMessage } from "@/lib/api";
 
 const POSITION_LABELS: Record<LogoPosition, string> = {
   "top-left": "Top Left",
@@ -36,17 +38,11 @@ export function ElementsPanel() {
     try {
       const formData = new FormData();
       formData.append("file", file);
-      const res = await fetch(`/api/projects/${projectId}/logo`, { method: "POST", body: formData });
-      const data: { success: true; logoUrl: string } | { success: false; error: { message: string } } =
-        await res.json();
-      if (!data.success) {
-        setError(data.error.message);
-        return;
-      }
+      const data = await api.post<{ logoUrl: string }>(`/api/projects/${projectId}/logo`, formData);
       // Bust any cached image at the same URL from a previous upload.
       setLogoUrl(`${data.logoUrl}?t=${Date.now()}`);
-    } catch {
-      setError("Could not upload the logo. Try again.");
+    } catch (err) {
+      setError(errorMessage(err, "Could not upload the logo. Try again."));
     } finally {
       setBusy(false);
     }
@@ -57,24 +53,18 @@ export function ElementsPanel() {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(`/api/projects/${projectId}/logo`, { method: "DELETE" });
-      const data: { success: true } | { success: false; error: { message: string } } = await res.json();
-      if (!data.success) {
-        setError(data.error.message);
-        return;
-      }
+      await api.del(`/api/projects/${projectId}/logo`);
       setLogoUrl(null);
-    } catch {
-      setError("Could not remove the logo. Try again.");
+    } catch (err) {
+      setError(errorMessage(err, "Could not remove the logo. Try again."));
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <div className="flex flex-col gap-4 text-xs">
-      <div className="flex flex-col gap-2">
-        <span className="text-[0.7rem] font-medium uppercase tracking-wide text-muted-foreground">Logo</span>
+    <div className="flex flex-col gap-5 text-xs">
+      <PanelSection title="Logo">
 
         {logoUrl && (
           <div className="flex items-center gap-2 rounded-lg border border-border p-2">
@@ -118,85 +108,51 @@ export function ElementsPanel() {
         <p className="text-muted-foreground">PNG, JPG, WEBP, or GIF -- SVG isn&apos;t supported.</p>
 
         {error && <p className="text-destructive">{error}</p>}
-      </div>
+      </PanelSection>
 
       {logoUrl && (
         <>
-          <div className="flex flex-col gap-1.5">
-            <span className="text-[0.7rem] font-medium uppercase tracking-wide text-muted-foreground">
-              Position
-            </span>
+          <PanelSection title="Position">
             <div className="grid grid-cols-2 gap-1.5">
               {LOGO_POSITIONS.map((position) => (
-                <Button
-                  key={position}
-                  type="button"
-                  size="xs"
-                  variant={logoPosition === position ? "default" : "outline"}
-                  onClick={() => setLogoPosition(position)}
-                >
+                <Chip key={position} selected={logoPosition === position} onClick={() => setLogoPosition(position)}>
                   {POSITION_LABELS[position]}
-                </Button>
+                </Chip>
               ))}
             </div>
-          </div>
+          </PanelSection>
 
-          <div className="flex flex-col gap-3">
-            <span className="text-[0.7rem] font-medium uppercase tracking-wide text-muted-foreground">
-              Padding
-            </span>
-            <label className="flex flex-col gap-1">
-              <div className="flex items-center justify-between text-xs text-foreground">
-                <span>Padding X</span>
-                <span className="font-mono tabular-nums text-muted-foreground">{logoPaddingX}%</span>
-              </div>
-              <input
-                type="range"
+          <PanelSection title="Padding">
+            <Field label="Horizontal" value={`${logoPaddingX}%`}>
+              <Slider
                 min={0}
                 max={20}
                 step={0.5}
                 value={logoPaddingX}
                 onChange={(e) => setLogoPadding(Number(e.target.value), logoPaddingY)}
-                className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/20 accent-primary"
               />
-            </label>
-            <label className="flex flex-col gap-1">
-              <div className="flex items-center justify-between text-xs text-foreground">
-                <span>Padding Y</span>
-                <span className="font-mono tabular-nums text-muted-foreground">{logoPaddingY}%</span>
-              </div>
-              <input
-                type="range"
+            </Field>
+            <Field label="Vertical" value={`${logoPaddingY}%`}>
+              <Slider
                 min={0}
                 max={20}
                 step={0.5}
                 value={logoPaddingY}
                 onChange={(e) => setLogoPadding(logoPaddingX, Number(e.target.value))}
-                className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/20 accent-primary"
               />
-            </label>
-          </div>
+            </Field>
+          </PanelSection>
 
-          <div className="flex flex-col gap-3">
-            <span className="text-[0.7rem] font-medium uppercase tracking-wide text-muted-foreground">
-              Opacity
-            </span>
-            <label className="flex flex-col gap-1">
-              <div className="flex items-center justify-between text-xs text-foreground">
-                <span>Opacity</span>
-                <span className="font-mono tabular-nums text-muted-foreground">{logoOpacity}%</span>
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={1}
-                value={logoOpacity}
-                onChange={(e) => setLogoOpacity(Number(e.target.value))}
-                className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/20 accent-primary"
-              />
-            </label>
-          </div>
+          <PanelSection title="Opacity" aside={`${logoOpacity}%`}>
+            <Slider
+              min={0}
+              max={100}
+              step={1}
+              value={logoOpacity}
+              aria-label="Logo opacity"
+              onChange={(e) => setLogoOpacity(Number(e.target.value))}
+            />
+          </PanelSection>
         </>
       )}
     </div>

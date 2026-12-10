@@ -2,7 +2,8 @@ import { Hono } from "hono";
 import { prisma } from "@/lib/db/client";
 import { updateSpeakerSchema } from "@/lib/validation/transcript";
 import { errorResponse } from "@/lib/http";
-import type { Transcript } from "@/types/transcript";
+import type { Transcript } from "@transcriptcut/shared/types/transcript";
+import { decodeTranscript } from "@/lib/db/stored";
 
 export const transcriptRoute = new Hono();
 
@@ -14,7 +15,7 @@ transcriptRoute.get("/:id/transcript", async (c) => {
     return errorResponse(c, "NOT_FOUND", "This project has no transcript yet.", 404);
   }
 
-  const transcript: Transcript = { id: record.id, segments: JSON.parse(record.segmentsJson) };
+  const transcript: Transcript = decodeTranscript(record);
   return c.json({ success: true, transcript });
 });
 
@@ -39,7 +40,7 @@ transcriptRoute.patch("/:id/transcript", async (c) => {
     return errorResponse(c, "NOT_FOUND", "This project has no transcript yet.", 404);
   }
 
-  const transcript: Transcript = { id: record.id, segments: JSON.parse(record.segmentsJson) };
+  const transcript: Transcript = decodeTranscript(record);
   const segment = transcript.segments.find((s) => s.id === parsed.data.segmentId);
   if (!segment) {
     return errorResponse(c, "SEGMENT_NOT_FOUND", "That transcript segment doesn't exist.", 404);

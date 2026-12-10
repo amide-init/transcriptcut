@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { usePlayerStore } from "@/stores/player-store";
 import { useProjectStore } from "@/stores/project-store";
-import { FILTER_PRESETS } from "@/lib/video/filters";
+import { FILTER_PRESETS } from "@transcriptcut/shared/video/filters";
 
 const THUMB_WIDTH = 240;
 const THUMB_HEIGHT = 135;

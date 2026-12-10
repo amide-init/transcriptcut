@@ -1,7 +1,7 @@
-import { splitIntoSentences } from "@/lib/timeline/sentences";
-import { computePlayableRanges, isWordCut, sourceTimeToEditedTime } from "@/lib/timeline/cuts";
-import type { CutOperation } from "@/types/edit-operation";
-import type { Transcript } from "@/types/transcript";
+import { splitIntoSentences } from "@transcriptcut/shared/timeline/sentences";
+import { computePlayableRanges, isWordCut, sourceTimeToEditedTime } from "@transcriptcut/shared/timeline/cuts";
+import type { CutOperation } from "@transcriptcut/shared/types/edit-operation";
+import type { Transcript } from "@transcriptcut/shared/types/transcript";
 
 /** One sentence of what survives the edit, with both source and edited timing. */
 export type EditedSentence = {

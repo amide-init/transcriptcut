@@ -6,7 +6,7 @@ import { AudioLines, FolderPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ProjectRow } from "@/components/dashboard/ProjectRow";
 import { GithubLink } from "@/components/GithubLink";
-import type { Project } from "@/types/project";
+import type { Project } from "@transcriptcut/shared/types/project";
 
 export function Dashboard({ initialProjects }: { initialProjects: Project[] }) {
   const [projects, setProjects] = useState(initialProjects);

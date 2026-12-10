@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isDegenerateRepeat, mergeChunkTranscripts, planChunks } from "@/lib/ai/chunking";
-import type { Transcript } from "@/types/transcript";
+import type { Transcript } from "@transcriptcut/shared/types/transcript";
 
 const opts = { targetSeconds: 600, searchWindowSeconds: 90 };
 

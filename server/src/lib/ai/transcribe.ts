@@ -1,6 +1,6 @@
 import OpenAI from "openai";
 import { getOpenAiApiKey } from "@/lib/settings";
-import type { Transcript, TranscriptSegment, TranscriptWord } from "@/types/transcript";
+import type { Transcript, TranscriptSegment, TranscriptWord } from "@transcriptcut/shared/types/transcript";
 
 // Constructed fresh per call, not cached: the key can come from
 // settings.json (set via the app's setup screen) and change at runtime

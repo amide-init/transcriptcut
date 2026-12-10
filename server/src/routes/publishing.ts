@@ -3,8 +3,8 @@ import type { Context } from "hono";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/db/client";
 import { errorResponse } from "@/lib/http";
-import { computePlayableRanges, getEditedDuration } from "@/lib/timeline/cuts";
-import { cardsDuration, editedRangeToProgram, placeCards } from "@/lib/timeline/program";
+import { computePlayableRanges, cutsOf, getEditedDuration } from "@transcriptcut/shared/timeline/cuts";
+import { cardsDuration, editedRangeToProgram, placeCards } from "@transcriptcut/shared/timeline/program";
 import { buildEditedSentences, formatTranscript } from "@/lib/publishing/edited-transcript";
 import {
   chaptersFromPicks,
@@ -15,9 +15,10 @@ import {
 } from "@/lib/publishing/chapters";
 import { generateChapterPicks, generateShowNotes } from "@/lib/ai/publishing";
 import { updateChaptersSchema, updateShowNotesSchema } from "@/lib/validation/publishing";
-import type { Chapter, ShowNotes } from "@/types/publishing";
-import type { CutOperation, EditOperation } from "@/types/edit-operation";
-import type { Transcript } from "@/types/transcript";
+import type { Chapter, ShowNotes } from "@transcriptcut/shared/types/publishing";
+
+import type { Transcript } from "@transcriptcut/shared/types/transcript";
+import { decodeJson, decodeOperations, decodeTranscript } from "@/lib/db/stored";
 
 export const publishingRoute = new Hono();
 
@@ -32,9 +33,9 @@ async function loadEditedProject(id: string) {
   if (!project.transcript) return fail("NO_TRANSCRIPT", "This project has no transcript yet.", 400);
   if (project.duration === null) return fail("NO_DURATION", "This project's video duration isn't known yet.", 400);
 
-  const transcript: Transcript = { id: project.transcript.id, segments: JSON.parse(project.transcript.segmentsJson) };
-  const operations = project.editOperations.map((op) => JSON.parse(op.dataJson) as EditOperation);
-  const cuts = operations.filter((op): op is CutOperation => op.type === "cut");
+  const transcript: Transcript = decodeTranscript(project.transcript);
+  const operations = decodeOperations(project.editOperations);
+  const cuts = cutsOf(operations);
   const ranges = computePlayableRanges(project.duration, cuts);
   const cardSlots = placeCards(operations, ranges, project.duration);
   return {
@@ -49,10 +50,8 @@ async function loadEditedProject(id: string) {
       ...sentence,
       ...editedRangeToProgram(sentence.start, sentence.end, cardSlots),
     })),
-    chapters: project.publishingMeta?.chaptersJson ? (JSON.parse(project.publishingMeta.chaptersJson) as Chapter[]) : [],
-    showNotes: project.publishingMeta?.showNotesJson
-      ? (JSON.parse(project.publishingMeta.showNotesJson) as ShowNotes)
-      : null,
+    chapters: decodeJson<Chapter[]>(project.publishingMeta?.chaptersJson) ?? [],
+    showNotes: decodeJson<ShowNotes>(project.publishingMeta?.showNotesJson),
   };
 }
 

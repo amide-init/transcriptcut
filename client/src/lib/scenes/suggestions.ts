@@ -1,6 +1,6 @@
-import { CARD_BACKGROUNDS } from "@/lib/cards/layout";
+import { CARD_BACKGROUNDS } from "@transcriptcut/shared/cards/layout";
 import { gapBefore } from "@/lib/timeline/scenes";
-import type { CardOperation, EditOperation, SplitOperation, SplitSource } from "@/types/edit-operation";
+import type { CardOperation, EditOperation, SplitOperation, SplitSource } from "@transcriptcut/shared/types/edit-operation";
 
 /**
  * A suggested scene boundary awaiting review (from the server's

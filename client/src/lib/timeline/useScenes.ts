@@ -2,9 +2,8 @@ import { useCallback, useMemo } from "react";
 import { usePlayerStore } from "@/stores/player-store";
 import { useTimelineStore } from "@/stores/timeline-store";
 import { useTranscriptStore } from "@/stores/transcript-store";
-import { computePlayableRanges } from "@/lib/timeline/cuts";
+import { computePlayableRanges, cutsOf } from "@transcriptcut/shared/timeline/cuts";
 import { buildScenes, snapToWordGap, type Scene } from "@/lib/timeline/scenes";
-import type { CutOperation } from "@/types/edit-operation";
 
 /** Minimum distance from an existing boundary (or either end) for a new split. */
 const MIN_SCENE_SECONDS = 0.5;
@@ -21,7 +20,7 @@ export function useScenes(): {
   const transcript = useTranscriptStore((s) => s.transcript);
 
   const scenes = useMemo(() => {
-    const cuts = operations.filter((op): op is CutOperation => op.type === "cut");
+    const cuts = cutsOf(operations);
     return buildScenes(duration, operations, computePlayableRanges(duration, cuts));
   }, [duration, operations]);
 

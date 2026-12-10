@@ -2,7 +2,7 @@ import OpenAI from "openai";
 import { z } from "zod";
 import { getOpenAiApiKey } from "@/lib/settings";
 import { formatTimestamp, type EditedSentence } from "@/lib/publishing/edited-transcript";
-import { CHAPTER_TITLE_MAX } from "@/types/publishing";
+import { CHAPTER_TITLE_MAX } from "@transcriptcut/shared/types/publishing";
 
 // Constructed fresh per call -- see the identical note in lib/ai/transcribe.ts.
 function getOpenAI(): OpenAI {

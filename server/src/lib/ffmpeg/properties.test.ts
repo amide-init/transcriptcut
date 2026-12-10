@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildPropertiesFilter } from "@/lib/ffmpeg/properties";
-import { DEFAULT_VIDEO_PROPERTIES } from "@/types/video-properties";
+import { DEFAULT_VIDEO_PROPERTIES } from "@transcriptcut/shared/types/video-properties";
 
 describe("buildPropertiesFilter", () => {
   it("returns null at all-neutral defaults (no filter step needed)", () => {

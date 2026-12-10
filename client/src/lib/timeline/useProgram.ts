@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { usePlayerStore } from "@/stores/player-store";
 import { useTimelineStore } from "@/stores/timeline-store";
-import { computePlayableRanges, getEditedDuration, sourceTimeToEditedTime } from "@/lib/timeline/cuts";
+import { computePlayableRanges, cutsOf, getEditedDuration, sourceTimeToEditedTime } from "@transcriptcut/shared/timeline/cuts";
 import {
   buildProgram,
   cardsDuration,
@@ -12,9 +12,9 @@ import {
   type PlacedOverlay,
   type ProgramItem,
   type ScenePad,
-} from "@/lib/timeline/program";
-import type { CutOperation } from "@/types/edit-operation";
-import type { PlayableRange } from "@/types/timeline";
+} from "@transcriptcut/shared/timeline/program";
+import type { CutOperation } from "@transcriptcut/shared/types/edit-operation";
+import type { PlayableRange } from "@transcriptcut/shared/types/timeline";
 
 export type Program = {
   cuts: CutOperation[];
@@ -40,7 +40,7 @@ export function useProgram(): Program {
   const operations = useTimelineStore((s) => s.operations);
 
   return useMemo(() => {
-    const cuts = operations.filter((op): op is CutOperation => op.type === "cut");
+    const cuts = cutsOf(operations);
     const ranges = computePlayableRanges(sourceDuration, cuts);
     const program =
       sourceDuration > 0

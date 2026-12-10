@@ -26,7 +26,7 @@ export async function probeVideoDimensions(inputPath: string): Promise<{ width: 
  * Width, height and frame rate of the first video stream. The rate is
  * ffprobe's r_frame_rate as a rational string ("30000/1001"), passed to
  * ffmpeg as-is so every segment of a render runs at exactly the source's
- * rate (lib/ffmpeg/plan.ts).
+ * rate (lib/ffmpeg/plan/).
  */
 export function probeVideoStream(inputPath: string): Promise<{ width: number; height: number; fps: string }> {
   const binary = process.env.FFPROBE_PATH || "ffprobe";
