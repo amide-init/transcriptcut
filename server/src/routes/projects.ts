@@ -6,6 +6,7 @@ import { errorResponse } from "@/lib/http";
 import type { Project } from "@/types/project";
 import type { Transcript } from "@/types/transcript";
 import type { EditOperation } from "@/types/edit-operation";
+import { normalizeCaptionStyle } from "@/lib/captions/style";
 
 export const projectsRoute = new Hono();
 
@@ -94,7 +95,8 @@ projectsRoute.get("/:id", async (c) => {
       duration: project.duration,
       filterId: project.filterId,
       burnInCaptions: project.burnInCaptions,
-      captionStyle: project.captionStyleJson ? JSON.parse(project.captionStyleJson) : null,
+      // Saved before newer options existed? Fill them in (normalizeCaptionStyle).
+      captionStyle: project.captionStyleJson ? normalizeCaptionStyle(JSON.parse(project.captionStyleJson)) : null,
       properties: project.propertiesJson ? JSON.parse(project.propertiesJson) : null,
       audioSettings: project.audioSettingsJson ? JSON.parse(project.audioSettingsJson) : null,
       logoPosition: project.logoPosition,

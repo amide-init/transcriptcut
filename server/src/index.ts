@@ -20,6 +20,7 @@ import { speakersRoute } from "@/routes/speakers";
 import { mediaRoute } from "@/routes/media";
 import { scenesRoute } from "@/routes/scenes";
 import { clipsRoute } from "@/routes/clips";
+import { fontsRoute } from "@/routes/fonts";
 import { prisma } from "@/lib/db/client";
 import { getMaxUploadBytes } from "@/lib/limits";
 import { applyPendingMigrations } from "@/lib/db/migrate";
@@ -45,6 +46,7 @@ app.route("/api/projects", clipsRoute);
 app.route("/api/projects", mediaRoute);
 app.route("/api/projects", scenesRoute);
 app.route("/api/settings", settingsRoute);
+app.route("/api/fonts", fontsRoute);
 
 // Serves the built Vite client (CLIENT_DIST_DIR in a production deploy;
 // unset/missing in plain `bun run dev`, where Vite's own dev server

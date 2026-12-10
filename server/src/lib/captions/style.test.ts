@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   buildAssStyleFields,
-  buildForceStyle,
   CAPTION_MARGIN_V_PERCENT,
+  ASS_LINE_PER_EM,
+  CAPTION_FONT_INFO,
+  CAPTION_THEMES,
+  normalizeCaptionStyle,
   CAPTION_REFERENCE_HEIGHT,
   DEFAULT_CAPTION_STYLE,
   hexToAssColor,
@@ -17,9 +20,21 @@ describe("hexToAssColor", () => {
 });
 
 describe("buildAssStyleFields", () => {
-  it("computes FontSize as a percent of the given reference height", () => {
+  it("converts the preview's em (a percent of the reference height) to libass's line height", () => {
     const fields = buildAssStyleFields({ ...DEFAULT_CAPTION_STYLE, fontSize: 2.2 }, 1080);
-    expect(fields.fontSize).toBe(Math.round((2.2 / 100) * 1080));
+    expect(fields.fontSize).toBe(Math.round((2.2 / 100) * 1080 * ASS_LINE_PER_EM.Arial));
+    expect(fields.fontSize).toBe(27);
+  });
+
+  it("uses each font's own line-to-em ratio", () => {
+    const arial = buildAssStyleFields({ ...DEFAULT_CAPTION_STYLE, fontSize: 4 }, 1080);
+    const verdana = buildAssStyleFields({ ...DEFAULT_CAPTION_STYLE, font: "Verdana", fontSize: 4 }, 1080);
+    expect(verdana.fontSize).toBeGreaterThan(arial.fontSize);
+  });
+
+  it("scales the outline with the reference height", () => {
+    expect(buildAssStyleFields(DEFAULT_CAPTION_STYLE, 1080).outline).toBe(2);
+    expect(buildAssStyleFields(DEFAULT_CAPTION_STYLE, 2160).outline).toBe(4);
   });
 
   it("computes MarginV from CAPTION_MARGIN_V_PERCENT of the reference height", () => {
@@ -40,20 +55,23 @@ describe("buildAssStyleFields", () => {
   });
 });
 
-describe("buildForceStyle", () => {
-  it("includes FontName, computed FontSize, colors, and alignment", () => {
-    const style = buildForceStyle({ ...DEFAULT_CAPTION_STYLE, font: "Georgia", fontSize: 2.2 }, 1080);
-    expect(style).toContain("FontName=Georgia");
-    expect(style).toContain(`FontSize=${Math.round((2.2 / 100) * 1080)}`);
-    expect(style).toContain("Alignment=2"); // "bottom" per ALIGNMENT_BY_POSITION
-  });
-
-  it("only includes BackColour when background is enabled", () => {
-    const withoutBg = buildForceStyle({ ...DEFAULT_CAPTION_STYLE, background: false }, 1080);
-    const withBg = buildForceStyle({ ...DEFAULT_CAPTION_STYLE, background: true }, 1080);
-    expect(withoutBg).not.toContain("BackColour");
-    expect(withBg).toContain("BackColour");
-    expect(withBg).toContain("BorderStyle=3");
-    expect(withoutBg).toContain("BorderStyle=1");
+describe("normalizeCaptionStyle", () => {
+  it("gives a style saved before the newer options the values that keep its look", () => {
+    const old = { font: "Georgia", fontSize: 2.6, textColor: "#000000", outlineColor: "#FFFFFF", position: "bottom", background: true, wordHighlight: false, highlightColor: "#FF0000" } as const;
+    expect(normalizeCaptionStyle(old)).toEqual({
+      ...old,
+      bold: false,
+      uppercase: false,
+      outlineWidth: "thin",
+      backgroundColor: "#000000",
+      backgroundOpacity: 0.7,
+    });
   });
 });
+
+describe("CAPTION_THEMES", () => {
+  it("only uses fonts the export draws the same way as the preview", () => {
+    for (const theme of CAPTION_THEMES) expect(CAPTION_FONT_INFO[theme.style.font].matchesExport).toBe(true);
+  });
+});
+

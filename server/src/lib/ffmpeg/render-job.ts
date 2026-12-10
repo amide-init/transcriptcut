@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/db/client";
@@ -36,7 +36,8 @@ import {
 import { toCardsAss } from "@/lib/cards/ass";
 import type { CaptionCue } from "@/lib/captions/generate";
 import { generateCaptions, splitCuesForShorts } from "@/lib/captions/generate";
-import { toAssKaraoke, toSrt } from "@/lib/captions/format";
+import { toAssCaptions } from "@/lib/captions/format";
+import { CAPTION_FONTS_DIR } from "@/lib/captions/fonts";
 import { DEFAULT_CAPTION_STYLE, type CaptionStyle } from "@/lib/captions/style";
 import { DEFAULT_VIDEO_PROPERTIES } from "@/types/video-properties";
 import { toLogoPosition } from "@/lib/video/logo";
@@ -164,6 +165,8 @@ export async function runRenderJob(
   jobId: string,
   options: { burnInCaptions?: boolean; captionStyle?: CaptionStyle } = {}
 ): Promise<void> {
+  // The video export's audio, rendered first in its own pass; removed when done.
+  let audioPath: string | undefined;
   try {
     await prisma.renderJob.update({ where: { id: jobId }, data: { status: "processing" } });
 
@@ -212,10 +215,7 @@ export async function runRenderJob(
     await mkdir(path.dirname(outputPath), { recursive: true });
 
     let subtitlesPath: string | undefined;
-    // Word-highlight needs per-word timing/color, which plain SRT can't carry --
-    // burn it in as a self-styled .ass file with libass karaoke (\k) tags instead,
-    // and skip force_style entirely (the file's own [V4+ Styles] line already has
-    // the chosen font/size/colors/position/background baked in).
+    // Captions are burned in from a generated .ass file laid out for the output frame (format.ts#toAssCaptions).
     // Captions, logo and color are video-only; an MP3/WAV export skips them.
     const burnInCaptions = clip ? clip.captions : isVideo && options.burnInCaptions;
     const useLogo = isVideo && Boolean(logoAsset);
@@ -223,12 +223,11 @@ export async function runRenderJob(
     const clipFrame = clipAspect ? CLIP_OUTPUT_SIZE[clipAspect] : null;
     // Clips always use word-highlight Shorts captions, laid out for the clip's own frame.
     const captionStyle = clip ? shortsCaptionStyle(project.captionStyleJson) : options.captionStyle;
-    const useKaraoke = burnInCaptions && captionStyle?.wordHighlight === true;
 
     // Every video render needs the source's frame rate (see ffmpeg/plan.ts).
-    // The same probe gives its size, which sizes the logo overlay and
-    // converts force_style's percent-of-frame font size/margin into output
-    // pixels. A clip's output size is known up front, so it's used instead.
+    // The same probe gives its size, which sizes the logo overlay and the
+    // captions' script resolution. A clip's output size is known up front,
+    // so it's used instead.
     const sourceStream = isVideo ? await probeVideoStream(inputPath) : undefined;
     const videoDimensions = clipFrame ?? sourceStream;
 
@@ -269,16 +268,15 @@ export async function runRenderJob(
       };
       const sentenceCues = cuesToProgramTime(generateCaptions(transcript, cuts, project.duration), cardSlots);
       const cues = clip ? splitCuesForShorts(sentenceCues) : sentenceCues;
-      const subtitleExt = useKaraoke ? "ass" : "srt";
-      const subtitleRelativePath = path.posix.join("projects", project.id, "render", `${jobId}.${subtitleExt}`);
-      subtitlesPath = resolveInDataDir(subtitleRelativePath);
-      const contents = useKaraoke
-        ? toAssKaraoke(
-            cues,
-            captionStyle ?? DEFAULT_CAPTION_STYLE,
-            clipFrame ? { ...clipFrame, ...SHORTS_CAPTION_MARGINS } : undefined
-          )
-        : toSrt(cues);
+      if (!videoDimensions) throw new Error("Captions were requested but the video's size is unknown.");
+      subtitlesPath = resolveInDataDir(path.posix.join("projects", project.id, "render", `${jobId}.ass`));
+      const contents = toAssCaptions(
+        cues,
+        captionStyle ?? DEFAULT_CAPTION_STYLE,
+        clipFrame
+          ? { ...clipFrame, ...SHORTS_CAPTION_MARGINS }
+          : { width: videoDimensions.width, height: videoDimensions.height }
+      );
       await writeFile(subtitlesPath, contents, "utf-8");
     }
 
@@ -309,6 +307,17 @@ export async function runRenderJob(
       );
     }
 
+    // A video export renders its audio first, in a separate audio-only pass,
+    // and the encode only muxes it in -- keeping the per-cut audio chains
+    // and cleanup out of the video graph (see plan.ts#buildRenderArgs,
+    // audioPath). Float PCM, so the only lossy step is still the final AAC.
+    if (isVideo) {
+      audioPath = resolveInDataDir(path.posix.join("projects", project.id, "render", `${jobId}.audio.mka`));
+      await runFfmpeg(
+        buildAudioOnlyRenderArgs({ inputPath, outputPath: audioPath, playableRanges, program, audioFilter, format: "pcm" })
+      );
+    }
+
     const args = isVideo
       ? buildRenderArgs({
           inputPath,
@@ -316,8 +325,8 @@ export async function runRenderJob(
           playableRanges,
           filterId: project.filterId,
           properties: project.propertiesJson ? JSON.parse(project.propertiesJson) : DEFAULT_VIDEO_PROPERTIES,
-          srtPath: subtitlesPath,
-          captionStyle: subtitlesPath && !useKaraoke ? (captionStyle ?? DEFAULT_CAPTION_STYLE) : undefined,
+          captionsPath: subtitlesPath,
+          fontsDir: CAPTION_FONTS_DIR,
           logoPath: useLogo ? resolveInDataDir(logoAsset!.filePath) : undefined,
           logoPosition: useLogo ? toLogoPosition(project.logoPosition) : undefined,
           logoPaddingX: useLogo ? project.logoPaddingX : undefined,
@@ -325,7 +334,7 @@ export async function runRenderJob(
           logoOpacity: useLogo ? project.logoOpacity : undefined,
           videoWidth: videoDimensions?.width,
           videoHeight: videoDimensions?.height,
-          audioFilter,
+          audioPath,
           metadataPath,
           reframe: clip && clipFrame ? { ...clipFrame, cropX: clip.cropX } : undefined,
           frameRate: sourceStream!.fps,
@@ -364,5 +373,7 @@ export async function runRenderJob(
         error: err instanceof Error ? err.message : "Render failed for an unknown reason.",
       },
     });
+  } finally {
+    if (audioPath) await rm(audioPath, { force: true }).catch(() => {});
   }
 }

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { buildAudioOnlyRenderArgs, buildLoudnessAnalysisArgs, buildRenderArgs } from "@/lib/ffmpeg/plan";
-import { DEFAULT_CAPTION_STYLE } from "@/lib/captions/style";
 import { DEFAULT_VIDEO_PROPERTIES } from "@/types/video-properties";
 
 const baseArgs = {
@@ -30,12 +29,6 @@ describe("buildRenderArgs: validation", () => {
     expect(() => buildRenderArgs({ ...baseArgs, playableRanges: [range] })).toThrow(/Invalid playable range/);
   });
 
-  it("throws when captions are requested without a known video height", () => {
-    expect(() =>
-      buildRenderArgs({ ...baseArgs, srtPath: "/data/subs.srt", captionStyle: DEFAULT_CAPTION_STYLE })
-    ).toThrow(/dimensions are unknown/);
-  });
-
   it("throws when a logo is requested without known video dimensions", () => {
     expect(() =>
       buildRenderArgs({ ...baseArgs, logoPath: "/data/logo.png", logoPosition: "bottom-right" })
@@ -63,7 +56,7 @@ describe("buildRenderArgs: basic structure", () => {
     expect(filterComplex).toContain("[a0]anull[outa]");
   });
 
-  it("trims multiple playable ranges and crossfades across the cut between them", () => {
+  it("picks every range of a cut-only edit out in one video chain, closing each gap", () => {
     const argv = buildRenderArgs({
       ...baseArgs,
       playableRanges: [
@@ -72,17 +65,38 @@ describe("buildRenderArgs: basic structure", () => {
       ],
     });
     const filterComplex = argv[argv.indexOf("-filter_complex") + 1];
+    // The first range stops 0.03s early (the join's overlap, as the audio
+    // crossfade takes it), and everything from 5s on moves back by the
+    // 2.03s gap -- so the second range starts at 2.97s, where xfade put it.
     expect(filterComplex).toContain(
-      "[0:v]trim=start=0.000:end=3.000,setpts=PTS-STARTPTS,fps=30000/1001,tpad=stop_mode=clone:stop_duration=0.1[v0]"
+      "[0:v]trim=start=0.000:end=8.000" +
+        ",select='(gte(t,0.000)*lt(t,2.970)+gte(t,5.000)*lt(t,8.000))'" +
+        ",setpts='(T-0.000-(gte(T,5.000)*2.030))/TB',fps=30000/1001[v0]"
     );
-    expect(filterComplex).toContain("[0:v]trim=start=5.000:end=8.000,setpts=PTS-STARTPTS,fps=30000/1001[v1]");
-    // Both 3s segments comfortably fit the default 0.03s crossfade: offset
-    // is the first segment's own length (3.0) minus that 0.03s.
-    expect(filterComplex).toContain("[v0][v1]xfade=transition=fade:duration=0.030:offset=2.970[outv]");
+    expect(filterComplex).toContain("[v0]null[outv]");
+    expect(filterComplex).not.toContain("xfade");
     expect(filterComplex).toContain("[a0][a1]acrossfade=d=0.030[outa]");
   });
 
-  it("chains xfade/acrossfade across more than one cut, tracking cumulative offset", () => {
+  it("keeps one video chain however many cuts there are, grouping the expressions so ffmpeg can parse them", () => {
+    const playableRanges = Array.from({ length: 200 }, (_, i) => ({ start: i, end: i + 0.5 }));
+    const argv = buildRenderArgs({ ...baseArgs, playableRanges });
+    const filterComplex = argv[argv.indexOf("-filter_complex") + 1];
+    expect(filterComplex.match(/\[0:v\]/g)).toHaveLength(1);
+    const select = /select='([^']*)'/.exec(filterComplex)![1];
+    // ffmpeg's parser refuses a flat sum of ~100 terms; balanced, the
+    // nesting is only as deep as log2 of the count.
+    let depth = 0;
+    let deepest = 0;
+    for (const c of select) {
+      if (c === "(") deepest = Math.max(deepest, ++depth);
+      if (c === ")") depth--;
+    }
+    expect(deepest).toBeLessThan(12);
+    expect(select.match(/gte\(t,/g)).toHaveLength(200);
+  });
+
+  it("chains acrossfade across more than one cut, and shifts each later range by every gap before it", () => {
     const argv = buildRenderArgs({
       ...baseArgs,
       playableRanges: [
@@ -92,15 +106,14 @@ describe("buildRenderArgs: basic structure", () => {
       ],
     });
     const filterComplex = argv[argv.indexOf("-filter_complex") + 1];
-    // First join: offset 3.0-0.03=2.97, combined length becomes 3+3-0.03=5.97.
-    expect(filterComplex).toContain("[v0][v1]xfade=transition=fade:duration=0.030:offset=2.970[vx1]");
+    expect(filterComplex).toContain("select='((gte(t,0.000)*lt(t,2.970)+gte(t,5.000)*lt(t,7.970))+gte(t,10.000)*lt(t,13.000))'");
+    // 10s lands at 10-2.03-2.03 = 5.94s: the offset the second xfade had.
+    expect(filterComplex).toContain("setpts='(T-0.000-((gte(T,5.000)*2.030+gte(T,10.000)*2.030)))/TB'");
     expect(filterComplex).toContain("[a0][a1]acrossfade=d=0.030[ax1]");
-    // Second join starts from that combined 5.97s stream: offset=5.97-0.03=5.94.
-    expect(filterComplex).toContain("[vx1][v2]xfade=transition=fade:duration=0.030:offset=5.940[outv]");
     expect(filterComplex).toContain("[ax1][a2]acrossfade=d=0.030[outa]");
   });
 
-  it("clamps the crossfade well below the default when a segment is very short", () => {
+  it("clamps the join's overlap well below the default when a segment is very short", () => {
     const argv = buildRenderArgs({
       ...baseArgs,
       playableRanges: [
@@ -110,8 +123,9 @@ describe("buildRenderArgs: basic structure", () => {
     });
     const filterComplex = argv[argv.indexOf("-filter_complex") + 1];
     // First segment is 0.02s -- half of it (0.01) is below the 0.03s
-    // default, so the crossfade shrinks to 0.01 instead of overrunning it.
-    expect(filterComplex).toContain("duration=0.010:offset=0.010");
+    // default, so the overlap shrinks to 0.01 instead of overrunning it.
+    expect(filterComplex).toContain("gte(t,0.000)*lt(t,0.010)");
+    expect(filterComplex).toContain("acrossfade=d=0.010[outa]");
   });
 
   it("does not add a second -i or overlay when no logo is set", () => {
@@ -149,28 +163,22 @@ describe("buildRenderArgs: color filter", () => {
 
 describe("buildRenderArgs: captions", () => {
   it("adds a subtitles filter step with the escaped file path", () => {
-    const argv = buildRenderArgs({ ...baseArgs, srtPath: "/data/subs.srt" });
+    const argv = buildRenderArgs({ ...baseArgs, captionsPath: "/data/subs.ass" });
     const filterComplex = argv[argv.indexOf("-filter_complex") + 1];
-    expect(filterComplex).toContain("subtitles=filename='/data/subs.srt'[captioned]");
+    expect(filterComplex).toContain("subtitles=filename='/data/subs.ass'[captioned]");
     expect(argv).toContain("[captioned]");
   });
 
-  it("adds force_style (escaped) when a captionStyle + video height are given", () => {
-    const argv = buildRenderArgs({
-      ...baseArgs,
-      srtPath: "/data/subs.srt",
-      captionStyle: DEFAULT_CAPTION_STYLE,
-      videoHeight: 1080,
-    });
+  it("points libass at the bundled fonts when given a fonts directory", () => {
+    const argv = buildRenderArgs({ ...baseArgs, captionsPath: "/data/subs.ass", fontsDir: "/app/assets/fonts" });
     const filterComplex = argv[argv.indexOf("-filter_complex") + 1];
-    expect(filterComplex).toContain(":force_style='");
-    expect(filterComplex).toContain("FontName=Arial");
+    expect(filterComplex).toContain("subtitles=filename='/data/subs.ass':fontsdir='/app/assets/fonts'[captioned]");
   });
 
   it("escapes a Windows-style path (colon, backslashes) for the subtitles filename", () => {
-    const argv = buildRenderArgs({ ...baseArgs, srtPath: "C:\\data\\subs.srt" });
+    const argv = buildRenderArgs({ ...baseArgs, captionsPath: "C:\\data\\subs.ass" });
     const filterComplex = argv[argv.indexOf("-filter_complex") + 1];
-    expect(filterComplex).toContain("filename='C\\:/data/subs.srt'");
+    expect(filterComplex).toContain("filename='C\\:/data/subs.ass'");
   });
 });
 
@@ -216,7 +224,7 @@ describe("buildRenderArgs: logo overlay", () => {
     const argv = buildRenderArgs({
       ...logoArgs,
       filterId: "contrast",
-      srtPath: "/data/subs.srt",
+      captionsPath: "/data/subs.ass",
     });
     const filterComplex = argv[argv.indexOf("-filter_complex") + 1];
     expect(argv).toContain("[logoed]");
@@ -268,6 +276,28 @@ describe("buildLoudnessAnalysisArgs", () => {
   });
 });
 
+describe("buildRenderArgs: pre-rendered audio", () => {
+  const cuts = [
+    { start: 0, end: 3 },
+    { start: 5, end: 8 },
+  ];
+
+  it("muxes the rendered audio in instead of editing the source's audio in the graph", () => {
+    const argv = buildRenderArgs({ ...baseArgs, playableRanges: cuts, audioPath: "/data/a.mka", audioFilter: "volume=2" });
+    const filterComplex = argv[argv.indexOf("-filter_complex") + 1];
+    expect(filterComplex).not.toContain("[0:a]");
+    expect(filterComplex).not.toContain("volume=2");
+    expect(argv.slice(0, 5)).toEqual(["-y", "-i", "/data/in.mp4", "-i", "/data/a.mka"]);
+    expect(argv.join(" ")).toContain("-map [outv] -map 1:a");
+  });
+
+  it("puts the audio after the metadata file, which keeps its own index", () => {
+    const argv = buildRenderArgs({ ...baseArgs, metadataPath: "/data/meta.ffmeta", audioPath: "/data/a.mka" });
+    expect(argv.slice(1, 7)).toEqual(["-i", "/data/in.mp4", "-i", "/data/meta.ffmeta", "-i", "/data/a.mka"]);
+    expect(argv.join(" ")).toContain("-map 2:a -map_metadata 1 -map_chapters 1");
+  });
+});
+
 describe("chapter metadata", () => {
   it("adds the metadata file as the input after the source and maps its metadata and chapters", () => {
     const argv = buildRenderArgs({ ...baseArgs, metadataPath: "/data/meta.ffmeta" });
@@ -309,6 +339,12 @@ describe("buildAudioOnlyRenderArgs", () => {
     expect(argv).not.toContain("/m.ffmeta");
   });
 
+  it("writes a video export's audio as float PCM in Matroska, with no chapters", () => {
+    const argv = buildAudioOnlyRenderArgs({ ...audio, format: "pcm", metadataPath: "/m.ffmeta" });
+    expect(argv.join(" ")).toContain("-c:a pcm_f32le -f matroska /out");
+    expect(argv).not.toContain("/m.ffmeta");
+  });
+
   it("defaults to AAC in m4a for previews", () => {
     expect(buildAudioOnlyRenderArgs(audio).join(" ")).toContain("-c:a aac -b:a 160k");
   });
@@ -318,7 +354,7 @@ describe("reframe", () => {
   it("crops to the target aspect at cropX, then scales, before captions and logo", () => {
     const argv = buildRenderArgs({
       ...baseArgs,
-      srtPath: "/data/c.ass",
+      captionsPath: "/data/c.ass",
       logoPath: "/data/logo.png",
       logoPosition: "top-right",
       videoWidth: 1080,
@@ -374,15 +410,20 @@ describe("title cards", () => {
   });
 
   it("normalizes source segments so they can join the cards", () => {
-    expect(graph()).toContain(
-      "[0:v]trim=start=0.000:end=10.000,setpts=PTS-STARTPTS,fps=30000/1001,format=yuv420p,setsar=1,tpad=stop_mode=clone:stop_duration=0.1[v1]"
-    );
+    // Both stretches of footage follow the card with a plain cut between
+    // them, so they share one chain.
+    expect(graph()).toContain(",fps=30000/1001,format=yuv420p,setsar=1[v1]");
+    expect(graph()).toContain("[0:v]trim=start=0.000:end=30.000,select=");
   });
 
   it("offsets each join by the durations before it, cards included", () => {
-    const g = graph();
+    const outro = { ...card, id: "c2", at: 30 };
+    const g = graph({
+      program: { items: [...items, { kind: "card" as const, card: outro }], joins: [...cuts, { kind: "cut" as const }], fadeIn: null, fadeOut: null },
+    });
     expect(g).toContain("[v0][v1]xfade=transition=fade:duration=0.030:offset=2.970[vx1]");
-    expect(g).toContain("[vx1][v2]xfade=transition=fade:duration=0.030:offset=12.940[outv]");
+    // The footage run is 10+10-0.03 = 19.97s, so the outro joins at 2.97+19.97-0.03.
+    expect(g).toContain("[vx1][v2]xfade=transition=fade:duration=0.030:offset=22.910[outv]");
   });
 
   it("gives cards silence in a shared audio format", () => {
@@ -398,18 +439,17 @@ describe("title cards", () => {
   it("grades only the footage, then burns card text in before captions", () => {
     const g = graph({
       filterId: "bw",
-      srtPath: "/data/subs.srt",
-      captionStyle: DEFAULT_CAPTION_STYLE,
+      captionsPath: "/data/subs.ass",
       videoHeight: 1080,
       videoWidth: 1920,
     });
     expect(g).not.toContain("[outv]hue");
-    expect(g).toContain("[0:v]trim=start=0.000:end=10.000,setpts=PTS-STARTPTS,hue=s=0");
+    expect(g).toContain("/TB',hue=s=0");
     expect(g.split(";").find((chain) => chain.startsWith("color="))).not.toContain("hue");
     expect(g.indexOf("subtitles=filename='/data/cards.ass'[carded]")).toBeLessThan(
-      g.indexOf("subtitles=filename='/data/subs.srt'")
+      g.indexOf("subtitles=filename='/data/subs.ass'")
     );
-    expect(g).toMatch(/\[carded\]subtitles=filename='\/data\/subs\.srt'/);
+    expect(g).toMatch(/\[carded\]subtitles=filename='\/data\/subs\.ass'/);
   });
 
   it("refuses cards without the frame to generate them at, and bad values", () => {
@@ -495,8 +535,8 @@ describe("transitions", () => {
         },
       })
     );
-    expect(g).toContain("fade=t=in:st=0:d=1.500:color=black");
-    expect(g).toContain("fade=t=out:st=8.000:d=2.000:color=black[v1]");
+    // One chain for both stretches: the fade-out ends it, 19.97s in.
+    expect(g).toContain("fade=t=in:st=0:d=1.500:color=black,fade=t=out:st=17.970:d=2.000:color=black[v0]");
     expect(g).toContain("afade=t=in:st=0:d=1.000");
     expect(g).toContain("afade=t=out:st=9.000:d=1.000[a1]");
   });

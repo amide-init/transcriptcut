@@ -3,7 +3,6 @@ import type { Fade, ItemPad, Join, ProgramItem } from "@/lib/timeline/program";
 import { OVERLAY_CORNERS, type OverlayCorner, type OverlayMode } from "@/types/edit-operation";
 import { getFfmpegFilter } from "@/lib/ffmpeg/filters";
 import { buildPropertiesFilter } from "@/lib/ffmpeg/properties";
-import { buildForceStyle, type CaptionStyle } from "@/lib/captions/style";
 import {
   LOGO_MAX_HEIGHT_FRACTION,
   LOGO_MAX_WIDTH_FRACTION,
@@ -55,18 +54,6 @@ function clampOpacity(v: number): number {
  */
 function escapeSubtitlesPath(p: string): string {
   return p.replace(/\\/g, "/").replace(/:/g, "\\:");
-}
-
-/**
- * Escapes a filtergraph option value (e.g. force_style). Values here are
- * always built from lib/captions/style.ts#buildForceStyle -- a whitelisted
- * font, clamped numeric size, and algorithmically-derived hex colors -- so
- * none of this should ever fire in practice. It's still here per spec
- * section 18: sanitize and validate all FFmpeg parameters, defense in depth
- * rather than trusting the caller.
- */
-function escapeFilterOptionValue(v: string): string {
-  return v.replace(/\\/g, "\\\\").replace(/:/g, "\\:").replace(/'/g, "\\'");
 }
 
 function assertValidRanges(playableRanges: PlayableRange[]): void {
@@ -121,6 +108,12 @@ type Layout = {
   overlaps: number[];
   fadeIns: (ItemFade | null)[];
   fadeOuts: (ItemFade | null)[];
+  /**
+   * Whether item i's video continues item i-1's in one chain: both are
+   * footage, joined by a plain cut, with the same padding and no fade
+   * between them. Entry 0 is always false. See videoRuns.
+   */
+  continuesRun: boolean[];
 };
 
 /**
@@ -193,6 +186,20 @@ function layoutProgram(playableRanges: PlayableRange[], program?: RenderProgram)
     fadeOuts[last] = edge(program?.fadeOut ?? null, logical[last]) ?? fadeOuts[last];
   }
 
+  const continuesRun = items.map((item, i) => {
+    const prev = items[i - 1];
+    return (
+      i > 0 &&
+      joins[i - 1].kind === "cut" &&
+      item.kind === "source" &&
+      prev.kind === "source" &&
+      prev.pad?.scale === item.pad?.scale &&
+      prev.pad?.color === item.pad?.color &&
+      !fadeOuts[i - 1] &&
+      !fadeIns[i]
+    );
+  });
+
   return {
     items,
     withCards: items.some((item) => item.kind === "card"),
@@ -200,17 +207,86 @@ function layoutProgram(playableRanges: PlayableRange[], program?: RenderProgram)
     overlaps,
     fadeIns,
     fadeOuts,
+    continuesRun,
   };
 }
 
-/** fade= filters for item i's edges, appended to its video chain. */
-function videoFades(layout: Layout, i: number): string {
+/** A stretch of items (first..last, inclusive) rendered as one video chain. */
+type Run = { first: number; last: number };
+
+/**
+ * Groups items into the video chains the render builds: consecutive
+ * footage joined only by plain cuts shares one chain, and everything else
+ * (cards, transitions, fades, a change of padding) starts a new one.
+ *
+ * This keeps ffmpeg's memory flat however many cuts there are. Every
+ * chain reads the same decoded input, so each one costs a fixed slice of
+ * memory for the whole render -- measured on ffmpeg 9.0.2 with a 1080p60
+ * source, one chain per cut peaked at 3.1GB for 106 cuts and was
+ * OOM-killed on a real episode with captions and cards. Runs bring that
+ * project down to a handful of chains.
+ */
+function videoRuns(layout: Layout): Run[] {
+  const runs: Run[] = [];
+  layout.items.forEach((_, i) => {
+    if (layout.continuesRun[i]) runs[runs.length - 1].last = i;
+    else runs.push({ first: i, last: i });
+  });
+  return runs;
+}
+
+const seconds3 = (n: number) => Number(n.toFixed(3));
+
+/**
+ * a+b+c+... grouped as a balanced tree. ffmpeg's expression parser nests
+ * one level per term of a flat sum and refuses deep ones (measured on
+ * 9.0.2: 80 terms parse, 100 fail with "Out of memory"); balanced, 1000
+ * terms parse fine.
+ */
+function balancedSum(terms: string[]): string {
+  if (terms.length === 1) return terms[0];
+  const mid = Math.ceil(terms.length / 2);
+  return `(${balancedSum(terms.slice(0, mid))}+${balancedSum(terms.slice(mid))})`;
+}
+
+/**
+ * Picks a run's footage out of the source in one chain: select keeps the
+ * frames inside each range, and setpts closes each gap by shifting every
+ * later frame back by exactly that gap, so each range starts where the one
+ * before it ends -- the same times the per-cut xfade chain produced. Every
+ * range but the last stops its join's overlap early, matching the 30ms
+ * that join takes from the program (the audio still crossfades it; on
+ * video it's under two frames, so it's a plain splice). The fps= that
+ * follows puts the result back on the source's frame grid.
+ */
+function runSelection(layout: Layout, run: Run): { trim: string; select: string; setpts: string } {
+  const ranges: { start: number; end: number }[] = [];
+  for (let i = run.first; i <= run.last; i++) {
+    const item = layout.items[i] as Extract<ProgramItem, { kind: "source" }>;
+    const end = i < run.last ? item.end - layout.overlaps[i + 1] : item.end;
+    ranges.push({ start: seconds3(item.start), end: seconds3(end) });
+  }
+  const first = ranges[0].start;
+  const last = ranges[ranges.length - 1].end;
+  const select = balancedSum(ranges.map((r) => `gte(t,${r.start.toFixed(3)})*lt(t,${r.end.toFixed(3)})`));
+  const shifts = balancedSum(
+    ranges.slice(1).map((r, k) => `gte(T,${r.start.toFixed(3)})*${seconds3(r.start - ranges[k].end).toFixed(3)}`)
+  );
+  return {
+    trim: `trim=start=${first.toFixed(3)}:end=${last.toFixed(3)}`,
+    select: `select='${select}'`,
+    setpts: `setpts='(T-${first.toFixed(3)}-(${shifts}))/TB'`,
+  };
+}
+
+/** fade= filters for a run's edges, appended to its video chain. */
+function videoFades(layout: Layout, run: Run, length: number): string {
   const parts: string[] = [];
-  const fadeIn = layout.fadeIns[i];
-  const fadeOut = layout.fadeOuts[i];
+  const fadeIn = layout.fadeIns[run.first];
+  const fadeOut = layout.fadeOuts[run.last];
   if (fadeIn) parts.push(`fade=t=in:st=0:d=${fadeIn.seconds.toFixed(3)}:color=${fadeIn.color}`);
   if (fadeOut) {
-    const start = layout.lengths[i] - fadeOut.seconds;
+    const start = length - fadeOut.seconds;
     parts.push(`fade=t=out:st=${start.toFixed(3)}:d=${fadeOut.seconds.toFixed(3)}:color=${fadeOut.color}`);
   }
   return parts.map((p) => `,${p}`).join("");
@@ -294,13 +370,17 @@ export function buildLoudnessAnalysisArgs(args: {
 }
 
 /** Encoder settings per audio-only output container. */
-const AUDIO_ONLY_CODEC_ARGS: Record<"m4a" | "mp3" | "wav", string[]> = {
+const AUDIO_ONLY_CODEC_ARGS: Record<"m4a" | "mp3" | "wav" | "pcm", string[]> = {
   m4a: ["-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart"],
   // 44.1kHz is the podcast-host norm, and at lower source rates (e.g. 22.05kHz)
   // MP3 can't reach 192k -- measured: a 22.05kHz source came out at 160k.
   // ID3v2.3 is what podcast apps and hosts read most reliably (v2.4 support is patchy).
   mp3: ["-c:a", "libmp3lame", "-b:a", "192k", "-ar", "44100", "-id3v2_version", "3"],
   wav: ["-c:a", "pcm_s16le"],
+  // A video export's audio, before the encode muxes it in (buildRenderArgs,
+  // audioPath): float, so nothing clips or rounds before the final AAC, and
+  // Matroska, since WAV stops at 4GB (about 3 hours of float stereo).
+  pcm: ["-c:a", "pcm_f32le", "-f", "matroska"],
 };
 
 /**
@@ -319,7 +399,7 @@ export function buildAudioOnlyRenderArgs(args: {
   /** With cards or transitions: the program, so cards become silence and chapters stay in sync. */
   program?: RenderProgram;
   audioFilter?: string | null;
-  format?: "m4a" | "mp3" | "wav";
+  format?: "m4a" | "mp3" | "wav" | "pcm";
   metadataPath?: string;
 }): string[] {
   const layout = layoutProgram(args.playableRanges, args.program);
@@ -330,7 +410,7 @@ export function buildAudioOnlyRenderArgs(args: {
     chains.push(`[outa]${args.audioFilter}[cleana]`);
     label = "[cleana]";
   }
-  const metadataPath = format === "wav" ? undefined : args.metadataPath;
+  const metadataPath = format === "wav" || format === "pcm" ? undefined : args.metadataPath;
   return [
     "-y",
     "-i",
@@ -482,15 +562,15 @@ export function buildRenderArgs(args: {
   /** Manual color-adjustment sliders, layered on top of the filter preset. */
   properties?: VideoProperties;
   /**
-   * Absolute path to a subtitle file to burn in, if captions were requested.
-   * Usually .srt; for word-highlight it's a self-styled .ass with karaoke
-   * tags (see lib/captions/format.ts#toAssKaraoke) -- in that case pass
-   * captionStyle as undefined, since the file's own style line already has
-   * everything and force_style would fight the per-word \k color tags.
+   * Absolute path to the captions' .ass file, if captions were requested.
+   * Its own style line carries the look (lib/captions/format.ts#toAssCaptions).
    */
-  srtPath?: string;
-  /** Caption style to burn in via force_style; ignored unless srtPath is also set. */
-  captionStyle?: CaptionStyle;
+  captionsPath?: string;
+  /**
+   * Bundled caption fonts (lib/captions/fonts.ts), handed to libass for
+   * captions and card text so it finds the same files the preview loads.
+   */
+  fontsDir?: string;
   /** Absolute path to a logo/watermark image to overlay, if one is set. */
   logoPath?: string;
   logoPosition?: LogoPosition;
@@ -503,18 +583,28 @@ export function buildRenderArgs(args: {
    * Source video's pixel dimensions (from ffmpeg/probe.ts#probeVideoDimensions).
    * Required whenever logoPath/logoPosition are set (caps the logo's export
    * size to the same fraction of the frame the live preview uses -- without
-   * it the logo composites at its native resolution) and whenever srtPath +
-   * captionStyle are both set (force_style's FontSize/MarginV are literal
-   * output pixels with no built-in scaling, so they need the real output
-   * height to convert captionStyle.fontSize's percent into pixels).
+   * it the logo composites at its native resolution).
    */
   videoWidth?: number;
   videoHeight?: number;
   /**
    * Audio cleanup chain applied to the edited audio (from
    * audio-filters.ts#buildAudioFilterChain), or null/undefined for none.
+   * Ignored when audioPath is given.
    */
   audioFilter?: string | null;
+  /**
+   * The program's finished audio, already rendered by
+   * buildAudioOnlyRenderArgs (cuts, crossfades and cleanup applied). When
+   * given, it's encoded as-is instead of being edited in this graph.
+   *
+   * Exports use this. Editing the audio in the same graph as the video
+   * makes ffmpeg hold decoded video while the audio side catches up:
+   * measured on ffmpeg 9.0.2 with a 1080p60 episode and 106 cuts, the
+   * per-cut audio chains plus cleanup cost ~3.8GB of the encode's 7.2GB,
+   * while the same audio on its own renders in under 100MB.
+   */
+  audioPath?: string;
   /** FFMETADATA file with the episode title and chapter markers to embed (see buildAudioOnlyRenderArgs). */
   metadataPath?: string;
   /**
@@ -558,8 +648,8 @@ export function buildRenderArgs(args: {
     playableRanges,
     filterId,
     properties,
-    srtPath,
-    captionStyle,
+    captionsPath,
+    fontsDir,
     logoPath,
     logoPosition,
     logoPaddingX,
@@ -568,6 +658,7 @@ export function buildRenderArgs(args: {
     videoWidth,
     videoHeight,
     audioFilter,
+    audioPath,
     metadataPath,
     reframe,
     frameRate,
@@ -608,65 +699,78 @@ export function buildRenderArgs(args: {
   // everything after it is lost (measured: a 5s + 10s + 2s chain came out
   // 14.9s, the last segment gone). xfade discards the first input's frames
   // after the transition, so the padding never reaches the output.
+  //
+  // Footage joined only by plain cuts renders as one chain per run (see
+  // videoRuns); only the joins between runs go through xfade.
+  const runs = videoRuns(layout);
+  const runLengths = runs.map((run) => {
+    let length = lengths[run.last];
+    for (let i = run.first; i < run.last; i++) length += lengths[i] - overlaps[i + 1];
+    return length;
+  });
   const filterChains: string[] = [];
-  items.forEach((item, i) => {
-    const pad = i < items.length - 1 ? `,${SEGMENT_TAIL_PAD}` : "";
-    const fades = videoFades(layout, i);
-    if (!perSegment) {
-      const r = item as Extract<ProgramItem, { kind: "source" }>;
+  runs.forEach((run, r) => {
+    const item = items[run.first];
+    const pad = r < runs.length - 1 ? `,${SEGMENT_TAIL_PAD}` : "";
+    const fades = videoFades(layout, run, runLengths[r]);
+    if (item.kind === "card") {
+      const color = item.card.background.slice(1).toUpperCase();
       filterChains.push(
-        `[0:v]trim=start=${r.start.toFixed(3)}:end=${r.end.toFixed(3)},setpts=PTS-STARTPTS,fps=${frameRate}${fades}${pad}[v${i}]`
+        `color=c=0x${color}:s=${cardFrame!.width}x${cardFrame!.height}:r=${frameRate}:d=${runLengths[r].toFixed(3)},${CARD_VIDEO_FORMAT}${fades}${pad}[v${r}]`
       );
       return;
     }
-    // With cards, color grading is applied per source segment so the cards
-    // keep their exact chosen color (a black-and-white preset shouldn't
-    // turn a blue card grey).
-    if (item.kind === "source") {
-      const grade = colorFilter ? `,${colorFilter}` : "";
-      const border = item.pad ? `,${buildPadFilter(item.pad, padFrame!)}` : "";
-      filterChains.push(
-        `[0:v]trim=start=${item.start.toFixed(3)}:end=${item.end.toFixed(3)},setpts=PTS-STARTPTS${grade},fps=${frameRate},${CARD_VIDEO_FORMAT}${border}${fades}${pad}[v${i}]`
-      );
-    } else {
-      const color = item.card.background.slice(1).toUpperCase();
-      filterChains.push(
-        `color=c=0x${color}:s=${cardFrame!.width}x${cardFrame!.height}:r=${frameRate}:d=${lengths[i].toFixed(3)},${CARD_VIDEO_FORMAT}${fades}${pad}[v${i}]`
-      );
+    const { trim, select, setpts } =
+      run.first === run.last
+        ? { trim: `trim=start=${item.start.toFixed(3)}:end=${item.end.toFixed(3)}`, select: null, setpts: "setpts=PTS-STARTPTS" }
+        : runSelection(layout, run);
+    const picked = [trim, select, setpts].filter(Boolean).join(",");
+    if (!perSegment) {
+      filterChains.push(`[0:v]${picked},fps=${frameRate}${fades}${pad}[v${r}]`);
+      return;
     }
+    // With cards or padding, color grading is applied per source segment so
+    // the cards and borders keep their exact chosen color (a black-and-white
+    // preset shouldn't turn a blue card grey).
+    const grade = colorFilter ? `,${colorFilter}` : "";
+    const border = item.pad ? `,${buildPadFilter(item.pad, padFrame!)}` : "";
+    filterChains.push(
+      `[0:v]${picked}${grade},fps=${frameRate},${CARD_VIDEO_FORMAT}${border}${fades}${pad}[v${r}]`
+    );
   });
 
-  if (items.length === 1) {
+  if (runs.length === 1) {
     filterChains.push(`[v0]null[outv]`);
   } else {
-    // Chain xfade pairwise across every cut instead of a plain concat.
-    // xfade's offset is where the transition starts inside the
-    // *combined-so-far* stream, so it has to be tracked cumulatively as
+    // Chain xfade pairwise across every join between runs instead of a
+    // plain concat. xfade's offset is where the transition starts inside
+    // the *combined-so-far* stream, so it has to be tracked cumulatively as
     // each pair is joined (this is the standard idiom for chaining more
     // than one xfade) -- verified against a real ffmpeg render, not just
     // the filter's documented options, since offset math like this is easy
     // to get subtly wrong. The audio side uses the same overlaps (see
     // buildAudioEditChains), both from layoutProgram.
     let videoLabel = "v0";
-    let cumulativeDuration = lengths[0];
-    for (let i = 1; i < items.length; i++) {
-      const segmentDuration = lengths[i];
-      const crossfade = overlaps[i];
+    let cumulativeDuration = runLengths[0];
+    for (let r = 1; r < runs.length; r++) {
+      const crossfade = overlaps[runs[r].first];
       const offset = (cumulativeDuration - crossfade).toFixed(3);
-      const nextVideoLabel = i === items.length - 1 ? "outv" : `vx${i}`;
+      const nextVideoLabel = r === runs.length - 1 ? "outv" : `vx${r}`;
       filterChains.push(
-        `[${videoLabel}][v${i}]xfade=transition=fade:duration=${crossfade.toFixed(3)}:offset=${offset}[${nextVideoLabel}]`
+        `[${videoLabel}][v${r}]xfade=transition=fade:duration=${crossfade.toFixed(3)}:offset=${offset}[${nextVideoLabel}]`
       );
       videoLabel = nextVideoLabel;
-      cumulativeDuration = cumulativeDuration + segmentDuration - crossfade;
+      cumulativeDuration = cumulativeDuration + runLengths[r] - crossfade;
     }
   }
 
-  filterChains.push(...buildAudioEditChains(layout));
   let audioOutLabel = "[outa]";
-  if (audioFilter) {
-    filterChains.push(`[outa]${audioFilter}[cleana]`);
-    audioOutLabel = "[cleana]";
+  if (!audioPath) {
+    filterChains.push(...buildAudioEditChains(layout));
+    if (audioFilter) {
+      filterChains.push(`[outa]${audioFilter}[cleana]`);
+      audioOutLabel = "[cleana]";
+    }
   }
 
   let videoOutLabel = "[outv]";
@@ -691,32 +795,16 @@ export function buildRenderArgs(args: {
     videoOutLabel = "[reframed]";
   }
 
+  const fontsOption = fontsDir ? `:fontsdir='${escapeSubtitlesPath(fontsDir)}'` : "";
+
   // Card text sits above the footage and below captions and the logo.
   if (withCards) {
-    filterChains.push(`${videoOutLabel}subtitles=filename='${escapeSubtitlesPath(cardFrame!.textPath)}'[carded]`);
+    filterChains.push(`${videoOutLabel}subtitles=filename='${escapeSubtitlesPath(cardFrame!.textPath)}'${fontsOption}[carded]`);
     videoOutLabel = "[carded]";
   }
 
-  if (srtPath) {
-    // force_style's FontSize/MarginV are literal, un-scaled output pixels
-    // -- verified empirically that ffmpeg's `original_size` option does
-    // NOT rescale them (byte-identical renders with/without it), unlike
-    // toAssKaraoke's ASS PlayResX/Y (a real libass feature, confirmed
-    // separately to actually rescale). So captionStyle's percent-of-frame
-    // fontSize needs the render's actual output height to convert to a
-    // literal pixel FontSize here.
-    if (captionStyle && !videoHeight) {
-      throw new Error("Captions requested but the source video's dimensions are unknown.");
-    }
-    // filename= must be explicit -- a bare positional quoted value here
-    // (`subtitles='path'`) fails to parse on newer ffmpeg builds as soon as
-    // a second, colon-separated option (force_style) follows it.
-    const styleOption = captionStyle
-      ? `:force_style='${escapeFilterOptionValue(buildForceStyle(captionStyle, videoHeight!))}'`
-      : "";
-    filterChains.push(
-      `${videoOutLabel}subtitles=filename='${escapeSubtitlesPath(srtPath)}'${styleOption}[captioned]`
-    );
+  if (captionsPath) {
+    filterChains.push(`${videoOutLabel}subtitles=filename='${escapeSubtitlesPath(captionsPath)}'${fontsOption}[captioned]`);
     videoOutLabel = "[captioned]";
   }
 
@@ -753,8 +841,10 @@ export function buildRenderArgs(args: {
     videoOutLabel = "[logoed]";
   }
 
-  // The metadata file is the last input: after the source, any B-roll and the logo.
-  const metadataInputIndex = String(logoPath && logoPosition ? logoInput + 1 : logoInput);
+  // The metadata file comes after the source, any B-roll and the logo, and
+  // the rendered audio (if any) after that.
+  const metadataInputIndex = logoPath && logoPosition ? logoInput + 1 : logoInput;
+  if (audioPath) audioOutLabel = `${metadataPath ? metadataInputIndex + 1 : metadataInputIndex}:a`;
 
   return [
     "-y",
@@ -763,13 +853,16 @@ export function buildRenderArgs(args: {
     ...brollInputs,
     ...(logoPath && logoPosition ? ["-i", logoPath] : []),
     ...(metadataPath ? ["-i", metadataPath] : []),
+    ...(audioPath ? ["-i", audioPath] : []),
     "-filter_complex",
     filterChains.join(";"),
     "-map",
     videoOutLabel,
     "-map",
     audioOutLabel,
-    ...(metadataPath ? ["-map_metadata", metadataInputIndex, "-map_chapters", metadataInputIndex] : []),
+    ...(metadataPath
+      ? ["-map_metadata", String(metadataInputIndex), "-map_chapters", String(metadataInputIndex)]
+      : []),
     "-c:v",
     "libx264",
     "-c:a",
