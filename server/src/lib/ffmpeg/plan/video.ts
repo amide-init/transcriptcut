@@ -1,5 +1,5 @@
 import type { ItemPad } from "@transcriptcut/shared/timeline/program";
-import { runSelection, videoRuns, type Layout, type Run } from "./layout";
+import { renderEnd, runSelection, videoRuns, type Layout, type Run } from "./layout";
 
 /** Cloned frames after each segment but the last; see buildVideoChains. */
 const SEGMENT_TAIL_PAD = "tpad=stop_mode=clone:stop_duration=0.1";
@@ -102,7 +102,7 @@ export function buildVideoChains(
     }
     const { trim, select, setpts } =
       run.first === run.last
-        ? { trim: `trim=start=${item.start.toFixed(3)}:end=${item.end.toFixed(3)}`, select: null, setpts: "setpts=PTS-STARTPTS" }
+        ? { trim: `trim=start=${item.start.toFixed(3)}:end=${renderEnd(layout, run.first).toFixed(3)}`, select: null, setpts: "setpts=PTS-STARTPTS" }
         : runSelection(layout, run);
     const picked = [trim, select, setpts].filter(Boolean).join(",");
     if (!perSegment) {

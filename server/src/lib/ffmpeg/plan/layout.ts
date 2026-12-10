@@ -72,7 +72,10 @@ export type ItemFade = { color: "black" | "white"; seconds: number; audioSeconds
 export type Layout = {
   items: ProgramItem[];
   withCards: boolean;
-  /** Seconds each item renders for; a card grows by any crossfade into or out of it. */
+  /**
+   * Seconds each item renders for: its own length plus the overlap of any
+   * join it absorbs, so the program comes out exactly as long as its items.
+   */
   lengths: number[];
   /** Overlap of the join from item i-1 into item i (entry 0 unused). */
   overlaps: number[];
@@ -138,6 +141,13 @@ export function layoutProgram(playableRanges: PlayableRange[], program?: RenderP
       return;
     }
     overlaps[i] = Math.min(CUT_CROSSFADE_SECONDS, room);
+    // The join's crossfade would take its overlap out of the program, so
+    // one side renders that much longer and the program keeps the edited
+    // length captions and chapters are timed against: a card if there is
+    // one, else the footage before the join, running on into what follows
+    // it in the source (faded out by the crossfade).
+    if (items[i].kind === "card") lengths[i] += overlaps[i];
+    else lengths[i - 1] += overlaps[i];
     if (join.kind === "dip") {
       const seconds = Math.min(join.seconds / 2, room);
       const fade = { color: join.color, seconds, audioSeconds: Math.min(seconds, DIP_AUDIO_MAX_SECONDS) };
@@ -179,6 +189,16 @@ export function layoutProgram(playableRanges: PlayableRange[], program?: RenderP
     fadeOuts,
     continuesRun,
   };
+}
+
+/**
+ * Where source item i stops reading the source: its end, plus any overlap
+ * it renders past it so a join doesn't shorten the program.
+ */
+export function renderEnd(layout: Layout, i: number): number {
+  const item = layout.items[i];
+  if (item.kind !== "source") throw new Error("Only footage has a source end.");
+  return item.start + layout.lengths[i];
 }
 
 /** A stretch of items (first..last, inclusive) rendered as one video chain. */
@@ -224,16 +244,16 @@ export function balancedSum(terms: string[]): string {
  * frames inside each range, and setpts closes each gap by shifting every
  * later frame back by exactly that gap, so each range starts where the one
  * before it ends -- the same times the per-cut xfade chain produced. Every
- * range but the last stops its join's overlap early, matching the 30ms
- * that join takes from the program (the audio still crossfades it; on
- * video it's under two frames, so it's a plain splice). The fps= that
+ * range but the last stops its join's overlap early, so the splice lands
+ * where the audio's crossfade does (on video the overlap is under two
+ * frames, so it's a plain splice). The fps= that
  * follows puts the result back on the source's frame grid.
  */
 export function runSelection(layout: Layout, run: Run): { trim: string; select: string; setpts: string } {
   const ranges: { start: number; end: number }[] = [];
   for (let i = run.first; i <= run.last; i++) {
     const item = layout.items[i] as Extract<ProgramItem, { kind: "source" }>;
-    const end = i < run.last ? item.end - layout.overlaps[i + 1] : item.end;
+    const end = renderEnd(layout, i) - (i < run.last ? layout.overlaps[i + 1] : 0);
     ranges.push({ start: seconds3(item.start), end: seconds3(end) });
   }
   const first = ranges[0].start;

@@ -724,7 +724,10 @@ costs a fixed slice of memory for the whole render, so one chain per cut
 got a 106-cut 1080p60 episode OOM-killed. Footage joined only by plain
 cuts is one chain per *run* (`plan/layout.ts#videoRuns`: `select` the ranges,
 `setpts` closes each gap, so the 30ms join overlap is a plain splice on
-video); xfade only joins runs, cards and transitions. Long `select`/
+video); xfade only joins runs, cards and transitions. A join's overlap
+never shortens the export: one side renders that much longer (a card, else
+the footage before it, reading on into the source), so the file is exactly
+the program length captions and chapters are timed against. Long `select`/
 `setpts` sums are balanced trees -- ffmpeg's parser refuses a flat sum of
 ~100 terms. A video export also renders its audio first in its own pass
 (float PCM in Matroska) and the encode only muxes it in: editing audio

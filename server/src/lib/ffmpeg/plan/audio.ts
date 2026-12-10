@@ -1,5 +1,5 @@
 import type { PlayableRange } from "@transcriptcut/shared/types/timeline";
-import { layoutProgram, type Layout, type RenderProgram } from "./layout";
+import { layoutProgram, renderEnd, type Layout, type RenderProgram } from "./layout";
 
 /** afade= filters for item i's edges, appended to its audio chain. */
 function audioFades(layout: Layout, i: number): string {
@@ -36,7 +36,7 @@ export function buildAudioEditChains(layout: Layout): string[] {
   const normalize = layout.withCards ? `,${CARD_AUDIO_FORMAT}` : "";
   const chains = items.map((item, i) =>
     item.kind === "source"
-      ? `[0:a]atrim=start=${item.start.toFixed(3)}:end=${item.end.toFixed(3)},asetpts=PTS-STARTPTS${normalize}${audioFades(layout, i)}[a${i}]`
+      ? `[0:a]atrim=start=${item.start.toFixed(3)}:end=${renderEnd(layout, i).toFixed(3)},asetpts=PTS-STARTPTS${normalize}${audioFades(layout, i)}[a${i}]`
       : `anullsrc=r=48000:cl=stereo,atrim=duration=${lengths[i].toFixed(3)}${normalize}${audioFades(layout, i)}[a${i}]`
   );
   if (items.length === 1) {

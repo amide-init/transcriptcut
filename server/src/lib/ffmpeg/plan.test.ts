@@ -70,8 +70,8 @@ describe("buildRenderArgs: basic structure", () => {
     // 2.03s gap -- so the second range starts at 2.97s, where xfade put it.
     expect(filterComplex).toContain(
       "[0:v]trim=start=0.000:end=8.000" +
-        ",select='(gte(t,0.000)*lt(t,2.970)+gte(t,5.000)*lt(t,8.000))'" +
-        ",setpts='(T-0.000-(gte(T,5.000)*2.030))/TB',fps=30000/1001[v0]"
+        ",select='(gte(t,0.000)*lt(t,3.000)+gte(t,5.000)*lt(t,8.000))'" +
+        ",setpts='(T-0.000-(gte(T,5.000)*2.000))/TB',fps=30000/1001[v0]"
     );
     expect(filterComplex).toContain("[v0]null[outv]");
     expect(filterComplex).not.toContain("xfade");
@@ -106,9 +106,9 @@ describe("buildRenderArgs: basic structure", () => {
       ],
     });
     const filterComplex = argv[argv.indexOf("-filter_complex") + 1];
-    expect(filterComplex).toContain("select='((gte(t,0.000)*lt(t,2.970)+gte(t,5.000)*lt(t,7.970))+gte(t,10.000)*lt(t,13.000))'");
-    // 10s lands at 10-2.03-2.03 = 5.94s: the offset the second xfade had.
-    expect(filterComplex).toContain("setpts='(T-0.000-((gte(T,5.000)*2.030+gte(T,10.000)*2.030)))/TB'");
+    expect(filterComplex).toContain("select='((gte(t,0.000)*lt(t,3.000)+gte(t,5.000)*lt(t,8.000))+gte(t,10.000)*lt(t,13.000))'");
+    // 10s lands at 10-2-2 = 6s: joins don't shorten the program.
+    expect(filterComplex).toContain("setpts='(T-0.000-((gte(T,5.000)*2.000+gte(T,10.000)*2.000)))/TB'");
     expect(filterComplex).toContain("[a0][a1]acrossfade=d=0.030[ax1]");
     expect(filterComplex).toContain("[ax1][a2]acrossfade=d=0.030[outa]");
   });
@@ -123,8 +123,10 @@ describe("buildRenderArgs: basic structure", () => {
     });
     const filterComplex = argv[argv.indexOf("-filter_complex") + 1];
     // First segment is 0.02s -- half of it (0.01) is below the 0.03s
-    // default, so the overlap shrinks to 0.01 instead of overrunning it.
-    expect(filterComplex).toContain("gte(t,0.000)*lt(t,0.010)");
+    // default, so the overlap shrinks to 0.01 instead of overrunning it,
+    // and the segment reads that 0.01 on past its end.
+    expect(filterComplex).toContain("gte(t,0.000)*lt(t,0.020)");
+    expect(filterComplex).toContain("[0:a]atrim=start=0.000:end=0.030,");
     expect(filterComplex).toContain("acrossfade=d=0.010[outa]");
   });
 
@@ -405,7 +407,7 @@ describe("title cards", () => {
 
   it("generates each card as a solid-color segment at the source's size and frame rate", () => {
     expect(graph()).toContain(
-      "color=c=0x1E3A5F:s=1920x1080:r=30000/1001:d=3.000,format=yuv420p,setsar=1,tpad=stop_mode=clone:stop_duration=0.1[v0]"
+      "color=c=0x1E3A5F:s=1920x1080:r=30000/1001:d=3.030,format=yuv420p,setsar=1,tpad=stop_mode=clone:stop_duration=0.1[v0]"
     );
   });
 
@@ -421,18 +423,19 @@ describe("title cards", () => {
     const g = graph({
       program: { items: [...items, { kind: "card" as const, card: outro }], joins: [...cuts, { kind: "cut" as const }], fadeIn: null, fadeOut: null },
     });
-    expect(g).toContain("[v0][v1]xfade=transition=fade:duration=0.030:offset=2.970[vx1]");
-    // The footage run is 10+10-0.03 = 19.97s, so the outro joins at 2.97+19.97-0.03.
-    expect(g).toContain("[vx1][v2]xfade=transition=fade:duration=0.030:offset=22.910[outv]");
+    // Cards absorb their joins' overlap, so the footage starts at 3s and the
+    // outro's 30ms crossfade ends right at 3+20 = 23s.
+    expect(g).toContain("[v0][v1]xfade=transition=fade:duration=0.030:offset=3.000[vx1]");
+    expect(g).toContain("[vx1][v2]xfade=transition=fade:duration=0.030:offset=22.970[outv]");
   });
 
   it("gives cards silence in a shared audio format", () => {
     const g = graph();
     expect(g).toContain(
-      "anullsrc=r=48000:cl=stereo,atrim=duration=3.000,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[a0]"
+      "anullsrc=r=48000:cl=stereo,atrim=duration=3.030,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[a0]"
     );
     expect(g).toContain(
-      "[0:a]atrim=start=0.000:end=10.000,asetpts=PTS-STARTPTS,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[a1]"
+      "[0:a]atrim=start=0.000:end=10.030,asetpts=PTS-STARTPTS,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[a1]"
     );
   });
 
@@ -463,7 +466,7 @@ describe("title cards", () => {
 
   it("adds card silence to audio-only exports", () => {
     const args = buildAudioOnlyRenderArgs({ ...baseArgs, program, format: "mp3" });
-    expect(args[args.indexOf("-filter_complex") + 1]).toContain("anullsrc=r=48000:cl=stereo,atrim=duration=3.000");
+    expect(args[args.indexOf("-filter_complex") + 1]).toContain("anullsrc=r=48000:cl=stereo,atrim=duration=3.030");
   });
 });
 
@@ -491,10 +494,10 @@ describe("transitions", () => {
         program: { items: footage, joins: [{ kind: "dip", color: "white", seconds: 1 }], fadeIn: null, fadeOut: null },
       })
     );
-    expect(g).toContain("fps=30000/1001,fade=t=out:st=9.500:d=0.500:color=white,tpad=");
+    expect(g).toContain("fps=30000/1001,fade=t=out:st=9.530:d=0.500:color=white,tpad=");
     expect(g).toContain("fps=30000/1001,fade=t=in:st=0:d=0.500:color=white[v1]");
-    expect(g).toContain("[v0][v1]xfade=transition=fade:duration=0.030:offset=9.970[outv]");
-    expect(g).toContain("asetpts=PTS-STARTPTS,afade=t=out:st=9.700:d=0.300[a0]");
+    expect(g).toContain("[v0][v1]xfade=transition=fade:duration=0.030:offset=10.000[outv]");
+    expect(g).toContain("asetpts=PTS-STARTPTS,afade=t=out:st=9.730:d=0.300[a0]");
     expect(g).toContain("asetpts=PTS-STARTPTS,afade=t=in:st=0:d=0.300[a1]");
   });
 
@@ -536,7 +539,7 @@ describe("transitions", () => {
       })
     );
     // One chain for both stretches: the fade-out ends it, 19.97s in.
-    expect(g).toContain("fade=t=in:st=0:d=1.500:color=black,fade=t=out:st=17.970:d=2.000:color=black[v0]");
+    expect(g).toContain("fade=t=in:st=0:d=1.500:color=black,fade=t=out:st=18.000:d=2.000:color=black[v0]");
     expect(g).toContain("afade=t=in:st=0:d=1.000");
     expect(g).toContain("afade=t=out:st=9.000:d=1.000[a1]");
   });
@@ -553,7 +556,7 @@ describe("transitions", () => {
         },
       })
     );
-    expect(g).toContain("fade=t=out:st=0.300:d=0.300:color=black");
+    expect(g).toContain("fade=t=out:st=0.330:d=0.300:color=black");
   });
 
   it("refuses a program whose joins don't match its items", () => {
@@ -584,7 +587,7 @@ describe("scene padding", () => {
 
   it("leaves unpadded scenes at full frame and grades per segment so the border keeps its color", () => {
     const g = graph({ filterId: "bw" });
-    expect(g).toContain("[0:v]trim=start=0.000:end=10.000,setpts=PTS-STARTPTS,hue=s=0");
+    expect(g).toContain("[0:v]trim=start=0.000:end=10.030,setpts=PTS-STARTPTS,hue=s=0");
     expect(g.split(";").find((chain) => chain.endsWith("[v0]"))).not.toContain(",pad=");
     expect(g).not.toContain("[outv]hue");
   });
