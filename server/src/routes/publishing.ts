@@ -19,6 +19,7 @@ import type { Chapter, ShowNotes } from "@transcriptcut/shared/types/publishing"
 
 import type { Transcript } from "@transcriptcut/shared/types/transcript";
 import { decodeJson, decodeOperations, decodeTranscript } from "@/lib/db/stored";
+import { outputTime, toPlaybackSpeed } from "@transcriptcut/shared/timeline/speed";
 
 export const publishingRoute = new Hono();
 
@@ -57,12 +58,21 @@ async function loadEditedProject(id: string) {
 
 type Loaded = Extract<Awaited<ReturnType<typeof loadEditedProject>>, { ok: true }>;
 
+/**
+ * Chapter times as they are in the exported file: on the program, then at
+ * the project's export speed. Seeking uses each chapter's sourceStart, so
+ * the player is unaffected.
+ */
 function publishingResponse(c: Context, loaded: Loaded, chapters: Chapter[], showNotes: ShowNotes | null) {
-  const resolved = resolveProgramChapters(chapters, loaded.ranges, loaded.cardSlots);
+  const speed = toPlaybackSpeed(loaded.project.speed);
+  const resolved = resolveProgramChapters(chapters, loaded.ranges, loaded.cardSlots).map((chapter) => ({
+    ...chapter,
+    start: outputTime(chapter.start, speed),
+  }));
   return c.json({
     success: true,
     chapters: resolved,
-    youtubeChapters: toYoutubeChapters(resolved, loaded.programDuration),
+    youtubeChapters: toYoutubeChapters(resolved, outputTime(loaded.programDuration, speed)),
     showNotes,
   });
 }
@@ -164,7 +174,9 @@ publishingRoute.get("/:id/transcript/export", async (c) => {
   const loaded = await loadEditedProject(c.req.param("id"));
   if (!loaded.ok) return errorResponse(c, loaded.error.code, loaded.error.message, loaded.error.status);
   const format = c.req.query("format") === "md" ? "md" : "txt";
-  const body = formatTranscript(loaded.sentences, format, loaded.project.name);
+  const speed = toPlaybackSpeed(loaded.project.speed);
+  const sentences = loaded.sentences.map((s) => ({ ...s, start: outputTime(s.start, speed), end: outputTime(s.end, speed) }));
+  const body = formatTranscript(sentences, format, loaded.project.name);
   const filename = `${loaded.project.name.replace(/[^a-zA-Z0-9_-]/g, "_")}-transcript.${format}`;
   return c.body(body, 200, {
     "Content-Type": format === "md" ? "text/markdown; charset=utf-8" : "text/plain; charset=utf-8",

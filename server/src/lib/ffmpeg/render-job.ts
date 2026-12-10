@@ -5,9 +5,11 @@ import { prisma } from "@/lib/db/client";
 import { resolveInDataDir, statAsset } from "@/lib/storage/local";
 import { computePlayableRanges, cutsOf, getEditedDuration } from "@transcriptcut/shared/timeline/cuts";
 import {
+  buildAudioEditArgs,
   buildAudioOnlyRenderArgs,
   buildLoudnessAnalysisArgs,
   buildRenderArgs,
+  type AudioSource,
   type RenderOverlay,
   type RenderProgram,
 } from "@/lib/ffmpeg/plan";
@@ -26,7 +28,7 @@ import {
   parseMeasuredLoudness,
 } from "@/lib/ffmpeg/audio-filters";
 import { parseStoredAudioSettings } from "@/lib/validation/audio-settings";
-import { runFfmpeg, runFfmpegCapturingStderr } from "@/lib/ffmpeg/run";
+import { runFfmpeg, runFfmpegCapturingStderr, type FfmpegProgress } from "@/lib/ffmpeg/run";
 import { probeVideoStream } from "@/lib/ffmpeg/probe";
 import {
   buildProgram,
@@ -49,6 +51,8 @@ import type { PlayableRange } from "@transcriptcut/shared/types/timeline";
 import type { AudioSettings } from "@transcriptcut/shared/types/audio-settings";
 import { decodeJson, decodeOperations, decodeTranscript } from "@/lib/db/stored";
 import { trackRenderJob } from "@/lib/jobs/tracked-job";
+import { createRenderProgress, type RenderStage } from "@/lib/jobs/render-progress";
+import { outputTime, toPlaybackSpeed } from "@transcriptcut/shared/timeline/speed";
 
 /** Close enough to the loudness target to stop correcting (in LU). */
 const LOUDNESS_TOLERANCE_LU = 0.3;
@@ -77,19 +81,23 @@ const MAX_CORRECTION_ABOVE_ESTIMATE_DB = 6;
  * close.
  */
 export async function resolveLoudnessGain(
-  inputPath: string,
-  playableRanges: PlayableRange[],
+  /** The edited audio: an edit pass's file, or the source and ranges to cut it from. */
+  source: AudioSource,
   audioSettings: AudioSettings,
   jobId: string,
-  program?: RenderProgram
+  speed?: number,
+  /** Progress for one measuring pass, given its index and the most passes there can be. */
+  onPass?: (passIndex: number, passCount: number) => FfmpegProgress
 ): Promise<number | undefined> {
   const target = loudnessTargetLufs(audioSettings);
   if (target === null) return undefined;
 
+  let pass = 0;
   const measure = async (gainDb?: number) => {
     const analysisChain = buildLoudnessAnalysisChain(audioSettings, gainDb)!;
     const stderr = await runFfmpegCapturingStderr(
-      buildLoudnessAnalysisArgs({ inputPath, playableRanges, program, analysisChain })
+      buildLoudnessAnalysisArgs({ ...source, analysisChain, speed }),
+      onPass?.(pass++, 1 + MAX_LOUDNESS_CORRECTIONS)
     );
     return parseMeasuredLoudness(stderr);
   };
@@ -188,6 +196,7 @@ async function loadRenderContext(jobId: string, options: RenderJobOptions) {
   const playableRanges = computePlayableRanges(duration, cuts);
   // Title cards and transitions play in full exports only: a clip is a standalone excerpt.
   const built = clip ? null : buildProgram(operations, playableRanges, duration);
+  const programSeconds = getEditedDuration(playableRanges) + cardsDuration(built?.slots ?? []);
   const program: RenderProgram | undefined =
     built && !isPlainProgram(built)
       ? { items: built.items, joins: built.joins, fadeIn: built.fadeIn, fadeOut: built.fadeOut }
@@ -222,6 +231,12 @@ async function loadRenderContext(jobId: string, options: RenderJobOptions) {
     burnInCaptions: clip ? clip.captions : isVideo && Boolean(options.burnInCaptions),
     // Clips always use word-highlight Shorts captions, laid out for the clip's own frame.
     captionStyle: clip ? shortsCaptionStyle(project.captionStyleJson) : options.captionStyle,
+    // The whole export plays this much faster (clips too: they're the project's edit).
+    speed: toPlaybackSpeed(project.speed),
+    /** The program's length at 1x: the edited footage plus any cards. */
+    programSeconds,
+    /** How long the output file will be (the program at the export speed). */
+    outputSeconds: outputTime(programSeconds, toPlaybackSpeed(project.speed)),
   };
 }
 
@@ -263,12 +278,13 @@ async function writeCardText(ctx: RenderContext): Promise<{ width: number; heigh
  * timeline here, so they follow whatever cuts were made after generation.
  */
 async function writeMetadata(ctx: RenderContext): Promise<string> {
-  const { project, playableRanges, cardSlots } = ctx;
+  const { project, playableRanges, cardSlots, speed } = ctx;
   const chapters = decodeJson<Chapter[]>(project.publishingMeta?.chaptersJson) ?? [];
   const metadataPath = renderFile(ctx, `${ctx.jobId}.ffmeta`);
+  // The file plays at the export speed, so its chapter marks move with it.
   const contents = toFfmetadata(
-    resolveProgramChapters(chapters, playableRanges, cardSlots),
-    getEditedDuration(playableRanges) + cardsDuration(cardSlots),
+    resolveProgramChapters(chapters, playableRanges, cardSlots).map((c) => ({ ...c, start: outputTime(c.start, speed) })),
+    ctx.outputSeconds,
     project.name
   );
   await writeFile(metadataPath, contents, "utf-8");
@@ -329,15 +345,44 @@ export async function runRenderJob(jobId: string, options: RenderJobOptions = {}
       const padFrame = hasPads && sourceStream ? { width: sourceStream.width, height: sourceStream.height } : undefined;
 
       const audioSettings = parseStoredAudioSettings(project.audioSettingsJson);
+      const stages: RenderStage[] = [
+        "edit",
+        ...(loudnessTargetLufs(audioSettings) !== null ? (["loudness"] as const) : []),
+        "audio",
+        ...(ctx.isVideo ? (["video"] as const) : []),
+      ];
+      const progress = createRenderProgress(jobId, stages);
+
+      // Cut the program's audio out of the source once. Loudness measuring
+      // and the cleanup pass then read this file instead of re-cutting the
+      // source each time -- on a long episode with hundreds of cuts, each
+      // re-cut was the slow part (see plan/audio.ts#buildAudioEditChains).
+      const editedAudioPath = keep(renderFile(ctx, `${jobId}.edit.mka`));
+      await runFfmpeg(
+        buildAudioEditArgs({ inputPath, outputPath: editedAudioPath, playableRanges, program }),
+        progress.ffmpeg("edit", ctx.programSeconds)
+      );
+      const edited: AudioSource = { editedAudioPath };
+
       const audioFilter = buildAudioFilterChain(
         audioSettings,
-        await resolveLoudnessGain(inputPath, playableRanges, audioSettings, jobId, program)
+        await resolveLoudnessGain(edited, audioSettings, jobId, ctx.speed, (i, n) =>
+          progress.ffmpeg("loudness", ctx.outputSeconds, i, n)
+        )
       );
 
       // Not isVideo, spelled out so TypeScript narrows the format to an audio one.
       if (format !== "mp4" && !clip) {
         await runFfmpeg(
-          buildAudioOnlyRenderArgs({ inputPath, outputPath, playableRanges, program, audioFilter, format, metadataPath })
+          buildAudioOnlyRenderArgs({
+            ...edited,
+            outputPath,
+            audioFilter,
+            format,
+            metadataPath,
+            speed: ctx.speed,
+          }),
+          progress.ffmpeg("audio", ctx.outputSeconds)
         );
       } else {
         // A video export renders its audio first, in a separate audio-only
@@ -347,7 +392,14 @@ export async function runRenderJob(jobId: string, options: RenderJobOptions = {}
         // lossy step is still the final AAC.
         const audioPath = keep(renderFile(ctx, `${jobId}.audio.mka`));
         await runFfmpeg(
-          buildAudioOnlyRenderArgs({ inputPath, outputPath: audioPath, playableRanges, program, audioFilter, format: "pcm" })
+          buildAudioOnlyRenderArgs({
+            ...edited,
+            outputPath: audioPath,
+            audioFilter,
+            format: "pcm",
+            speed: ctx.speed,
+          }),
+          progress.ffmpeg("audio", ctx.outputSeconds)
         );
 
         const logoAsset = project.assets.find((a) => a.kind === "logo");
@@ -381,7 +433,9 @@ export async function runRenderJob(jobId: string, options: RenderJobOptions = {}
               sourceStream && broll.length > 0
                 ? { frame: { width: sourceStream.width, height: sourceStream.height }, overlays: broll }
                 : undefined,
-          })
+            speed: ctx.speed,
+          }),
+          progress.ffmpeg("video", ctx.outputSeconds)
         );
       }
 

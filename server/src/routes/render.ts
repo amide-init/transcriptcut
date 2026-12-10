@@ -6,6 +6,7 @@ import type { ExportFormat } from "@transcriptcut/shared/types/publishing";
 import { captionStyleSchema } from "@/lib/validation/caption-style";
 import { resolveInDataDir } from "@/lib/storage/local";
 import { errorResponse } from "@/lib/http";
+import { estimateSecondsLeft } from "@/lib/jobs/render-progress";
 import type { CaptionStyle } from "@transcriptcut/shared/captions/style";
 import { z } from "zod";
 import { audioSettingsSchema } from "@/lib/validation/audio-settings";
@@ -135,6 +136,13 @@ renderRoute.get("/:id/render/:jobId", async (c) => {
       id: job.id,
       status: job.status,
       error: job.error,
+      progress: job.status === "completed" ? 1 : job.progress,
+      stage: job.status === "processing" ? job.stage : null,
+      // Worked out here, on the clock that set startedAt.
+      secondsLeft:
+        job.status === "processing" && job.startedAt
+          ? estimateSecondsLeft((Date.now() - job.startedAt.getTime()) / 1000, job.progress)
+          : null,
       downloadUrl: job.status === "completed" ? `/api/projects/${id}/render/${jobId}/download` : null,
       previewUrls:
         job.kind === "audio-preview" && job.status === "completed"

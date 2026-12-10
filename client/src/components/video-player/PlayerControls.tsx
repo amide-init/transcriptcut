@@ -1,8 +1,9 @@
 import { useRef } from "react";
 import { Maximize, Minimize, Pause, Play, Volume2, VolumeX } from "lucide-react";
 import { formatTimecode } from "@/lib/timeline/format";
+import { formatSpeed, nextQuickSpeed, type PlaybackSpeed } from "@transcriptcut/shared/timeline/speed";
 
-/** The player's control bar: play/pause, a scrubber over the whole program, timecode, mute and fullscreen. */
+/** The player's control bar: play/pause, a scrubber over the whole program, timecode, speed, mute and fullscreen. */
 export function PlayerControls({
   isPlaying,
   onTogglePlay,
@@ -10,6 +11,8 @@ export function PlayerControls({
   programDuration,
   onSeekFraction,
   muted,
+  playbackRate,
+  onPlaybackRate,
   onToggleMute,
   isFullscreen,
   onToggleFullscreen,
@@ -21,6 +24,9 @@ export function PlayerControls({
   /** A click on the scrubber, as a fraction (0..1) of the program. */
   onSeekFraction: (fraction: number) => void;
   muted: boolean;
+  /** Preview speed; a click steps to the next one, wrapping back to 1×. */
+  playbackRate: PlaybackSpeed;
+  onPlaybackRate: (rate: PlaybackSpeed) => void;
   onToggleMute: () => void;
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
@@ -57,6 +63,16 @@ export function PlayerControls({
       <span className="font-mono text-xs tabular-nums text-white/70">
         {formatTimecode(programTime)} / {formatTimecode(programDuration)}
       </span>
+      <button
+        type="button"
+        onClick={() => onPlaybackRate(nextQuickSpeed(playbackRate))}
+        title="Preview speed (click to change)"
+        className={`h-6 min-w-9 shrink-0 rounded px-1 font-mono text-xs tabular-nums hover:bg-white/10 ${
+          playbackRate === 1 ? "text-white/70" : "text-white"
+        }`}
+      >
+        {formatSpeed(playbackRate)}
+      </button>
       <button
         type="button"
         onClick={onToggleMute}

@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE "Project" ADD COLUMN "speed" REAL NOT NULL DEFAULT 1;

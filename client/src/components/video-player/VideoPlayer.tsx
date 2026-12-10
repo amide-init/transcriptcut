@@ -39,6 +39,8 @@ export function VideoPlayer({ videoUrl }: { videoUrl: string }) {
   const setVideoElement = usePlayerStore((s) => s.setVideoElement);
   const setAspectRatio = usePlayerStore((s) => s.setAspectRatio);
   const aspectRatio = usePlayerStore((s) => s.aspectRatio);
+  const playbackRate = usePlayerStore((s) => s.playbackRate);
+  const setPlaybackRate = usePlayerStore((s) => s.setPlaybackRate);
   // The video's own pixel size: the logo is sized against it, like the export.
   const [videoSize, setVideoSize] = useState<{ width: number; height: number } | null>(null);
 
@@ -129,6 +131,15 @@ export function VideoPlayer({ videoUrl }: { videoUrl: string }) {
     if (videoRef.current) videoRef.current.muted = muted;
   }, [muted]);
 
+  // Both rates: loading a new source (the proxy replacing the original)
+  // resets playbackRate to defaultPlaybackRate. Pitch is kept by default.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.defaultPlaybackRate = playbackRate;
+    video.playbackRate = playbackRate;
+  }, [playbackRate, videoUrl]);
+
   useEffect(() => {
     const onFullscreenChange = () => setIsFullscreen(document.fullscreenElement === containerRef.current);
     document.addEventListener("fullscreenchange", onFullscreenChange);
@@ -218,6 +229,8 @@ export function VideoPlayer({ videoUrl }: { videoUrl: string }) {
         programDuration={program.duration}
         onSeekFraction={seekToFraction}
         muted={muted}
+        playbackRate={playbackRate}
+        onPlaybackRate={setPlaybackRate}
         onToggleMute={() => setMuted((m) => !m)}
         isFullscreen={isFullscreen}
         onToggleFullscreen={toggleFullscreen}

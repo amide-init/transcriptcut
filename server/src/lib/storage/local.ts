@@ -38,7 +38,8 @@ function assertSafeProjectId(projectId: string): void {
   }
 }
 
-export type AssetKind = "original" | "proxy" | "audio" | "thumbnail" | "render" | "logo" | "media";
+/** "part": one of several uploads a new project joins into its original (lib/ffmpeg/join-job.ts). */
+export type AssetKind = "original" | "proxy" | "audio" | "thumbnail" | "render" | "logo" | "media" | "part";
 
 function projectRelativeDir(projectId: string, kind: AssetKind): string {
   assertSafeProjectId(projectId);

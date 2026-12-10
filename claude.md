@@ -734,6 +734,24 @@ the program length captions and chapters are timed against. Long `select`/
 in the video graph made ffmpeg hold GBs of decoded video; the export
 came out byte-identical with the pass split out. A SIGKILLed ffmpeg is reported as likely out
 of memory (`run.ts#describeFfmpegFailure`).
+Audio uses the same runs: a run's stretches are spliced by one `concat`
+with a half-overlap fade out/in at each join, and only runs (cards,
+transitions) are joined by `acrossfade` -- a chain of one acrossfade per
+cut costs ~n² (177 cuts: ~13 min per pass on a 45-min episode). The
+render also cuts the audio **once** (`buildAudioEditArgs`, float PCM
+`.edit.mka`); loudness measuring and the cleanup pass read that file
+(`editedAudioPath`) instead of re-cutting the source each time.
+
+**Export speed**: `Project.speed` (1 to 2 in 0.05 steps --
+`shared/src/timeline/speed.ts`) plays the whole export faster with pitch
+kept. It is the render's very last step (`setpts=PTS/s,fps=` after the
+logo; `atempo` before the audio cleanup, so the limiter stays last), so
+everything laid out on program time speeds up with the footage untouched.
+Only times written into or beside the file are divided by it
+(`outputTime`): FFMETADATA chapters, SRT/VTT, the transcript export and
+the Publish panel's chapter times. The editor keeps working at 1x; the
+player's own speed (`playerStore.playbackRate`, also used by B-roll and
+the card clock) starts at the export speed and can be changed on its own.
 
 **Caption styles**: `CaptionStyle` (`shared/src/captions/style.ts`)
 holds only options both renderers draw identically -- font, size, bold,
@@ -845,6 +863,13 @@ type RenderStatus =
   | "completed"
   | "failed";
 ```
+
+**Progress**: every ffmpeg pass of a render runs with `-progress pipe:1`,
+and its output position over the expected output length (program length
+/ export speed) becomes `RenderJob.progress` (0-1 across the passes, by
+rough per-stage weights: loudness, audio, video -- `lib/jobs/render-progress.ts`)
+plus the running `stage`. The GET route adds `secondsLeft`, estimated from
+`startedAt`; the Export and clip buttons show it (`client/src/lib/render-progress.ts`).
 
 For v1 (single local user, one render at a time is fine), an in-process
 async task kicked off from the API route and tracked via the `RenderJob`
@@ -1014,6 +1039,9 @@ GET    /api/projects
 GET    /api/projects/:id
 
 POST   /api/projects/:id/upload
+POST   /api/projects/:id/upload/parts        (one of several videos for a new project; stored as a "part")
+POST   /api/projects/:id/upload/join         ({partIds} in play order; 202 + jobId, joins them into the original)
+GET    /api/projects/:id/upload/join/:jobId
 POST   /api/projects/:id/transcribe          (202 + jobId; runs in the background)
 GET    /api/projects/:id/transcribe/:jobId   (status + chunk progress)
 

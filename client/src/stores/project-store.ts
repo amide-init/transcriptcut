@@ -8,8 +8,10 @@ import {
   DEFAULT_LOGO_POSITION,
   type LogoPosition,
 } from "@/lib/video/logo";
+import { toPlaybackSpeed, type PlaybackSpeed } from "@transcriptcut/shared/timeline/speed";
+import { usePlayerStore } from "@/stores/player-store";
 
-export type ProjectStatus = "empty" | "creating" | "uploading" | "transcribing" | "ready" | "error";
+export type ProjectStatus = "empty" | "creating" | "uploading" | "joining" | "transcribing" | "ready" | "error";
 
 type ProjectStore = {
   id: string | null;
@@ -31,6 +33,8 @@ type ProjectStore = {
   logoPaddingX: number;
   logoPaddingY: number;
   logoOpacity: number;
+  /** Export speed (shared/src/timeline/speed.ts): the whole export plays this much faster. */
+  speed: PlaybackSpeed;
 
   /** Updates local state and persists to the backend (fire-and-forget). */
   setName: (name: string) => void;
@@ -51,6 +55,8 @@ type ProjectStore = {
   setLogoPadding: (paddingX: number, paddingY: number) => void;
   /** Updates local state immediately; persists debounced (sliders fire on every drag tick). */
   setLogoOpacity: (opacity: number) => void;
+  /** Updates local state and persists; the preview's own speed follows it. */
+  setSpeed: (speed: PlaybackSpeed) => void;
   /** Persist the video duration once known client-side (fire-and-forget). */
   setDuration: (seconds: number) => void;
   /** Load a persisted project into the store (editor page on mount). */
@@ -64,6 +70,7 @@ type ProjectStore = {
     logoPaddingX: number;
     logoPaddingY: number;
     logoOpacity: number;
+    speed: number;
     videoUrl: string | null;
     audioUrl: string | null;
     logoUrl: string | null;
@@ -86,6 +93,7 @@ const initialState = {
   logoPaddingX: DEFAULT_LOGO_PADDING_PERCENT,
   logoPaddingY: DEFAULT_LOGO_PADDING_PERCENT,
   logoOpacity: DEFAULT_LOGO_OPACITY,
+  speed: 1 as PlaybackSpeed,
 };
 
 /** Sliders save once they settle rather than on every step of a drag. */
@@ -153,6 +161,14 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     logoOpacitySaveLater(id, { logoOpacity });
   },
 
+  setSpeed: (speed) => {
+    set({ speed });
+    usePlayerStore.getState().setPlaybackRate(speed);
+    const { id } = get();
+    if (!id) return;
+    saveProject(id, { speed }, "export speed");
+  },
+
   setDuration: (duration) => {
     const { id } = get();
     if (!id) return;
@@ -170,6 +186,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       logoPaddingX: project.logoPaddingX,
       logoPaddingY: project.logoPaddingY,
       logoOpacity: project.logoOpacity,
+      speed: toPlaybackSpeed(project.speed),
       videoUrl: project.videoUrl,
       audioUrl: project.audioUrl,
       logoUrl: project.logoUrl,

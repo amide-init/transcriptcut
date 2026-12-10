@@ -101,7 +101,8 @@ export function useCardPlayback(videoRef: RefObject<HTMLVideoElement | null>, pr
     let previous = performance.now();
     let elapsed = card.elapsed;
     const tick = (now: number) => {
-      elapsed += (now - previous) / 1000;
+      // The card's clock runs at the preview speed, like the footage.
+      elapsed += ((now - previous) / 1000) * usePlayerStore.getState().playbackRate;
       previous = now;
       if (elapsed < slot.card.duration) {
         setCard({ id: card.id, elapsed });

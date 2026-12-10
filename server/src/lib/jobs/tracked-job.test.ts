@@ -26,7 +26,7 @@ describe("tracked jobs", () => {
       return { outputPath: "projects/p1/renders/job1.mp4" };
     });
     expect(updates).toEqual([
-      { table: "render", data: { status: "processing" } },
+      { table: "render", data: { status: "processing", startedAt: expect.any(Date) } },
       { table: "render", data: { outputPath: "projects/p1/renders/job1.mp4", status: "completed", error: null } },
     ]);
   });

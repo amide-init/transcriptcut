@@ -25,6 +25,7 @@ type ProjectDetailResponse = {
     logoPaddingX: number;
     logoPaddingY: number;
     logoOpacity: number;
+    speed: number;
     createdAt: string;
     updatedAt: string;
   };
@@ -93,6 +94,7 @@ export function EditorRoute() {
         logoPaddingX: project.logoPaddingX,
         logoPaddingY: project.logoPaddingY,
         logoOpacity: project.logoOpacity,
+        speed: project.speed,
         videoUrl,
         audioUrl,
         logoUrl,
