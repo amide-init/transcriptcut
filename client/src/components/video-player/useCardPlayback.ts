@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, type RefObject } from "react";
 import { usePlayerStore } from "@/stores/player-store";
-import type { CardSlot } from "@/lib/timeline/program";
+import type { CardSlot } from "@transcriptcut/shared/timeline/program";
 import type { Program } from "@/lib/timeline/useProgram";
 
 const EPSILON = 0.001;

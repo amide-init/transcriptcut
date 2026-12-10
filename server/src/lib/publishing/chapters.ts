@@ -1,4 +1,4 @@
-import { nextPlayableTime, sourceTimeToEditedTime } from "@/lib/timeline/cuts";
+import { nextPlayableTime, sourceTimeToEditedTime } from "@transcriptcut/shared/timeline/cuts";
 import { formatTimestamp, type EditedSentence } from "@/lib/publishing/edited-transcript";
 import {
   CHAPTER_TITLE_MAX,
@@ -6,9 +6,9 @@ import {
   MIN_CHAPTER_SECONDS,
   type Chapter,
   type ResolvedChapter,
-} from "@/types/publishing";
-import type { PlayableRange } from "@/types/timeline";
-import { editedToProgramTime, type CardSlot } from "@/lib/timeline/program";
+} from "@transcriptcut/shared/types/publishing";
+import type { PlayableRange } from "@transcriptcut/shared/types/timeline";
+import { editedToProgramTime, type CardSlot } from "@transcriptcut/shared/timeline/program";
 
 /**
  * Chapter rules shared by AI output and user edits. Pure functions only, so

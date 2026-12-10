@@ -5,7 +5,7 @@ import { useTranscriptStore } from "@/stores/transcript-store";
 import { useTimelineStore } from "@/stores/timeline-store";
 import { useProjectStore } from "@/stores/project-store";
 import { detectSilences } from "@/lib/timeline/silence";
-import { padCutStart } from "@/lib/timeline/cuts";
+import { padCutStart } from "@transcriptcut/shared/timeline/cuts";
 import { Button } from "@/components/ui/button";
 
 /** The two algorithmic (non-generative) editing aids: filler-word and long-pause detection. */

@@ -7,9 +7,9 @@ import {
   cardTextOpacity,
   layoutCard,
   type CardLine,
-} from "@/lib/cards/layout";
-import { ASS_LINE_PER_EM } from "@/lib/captions/style";
-import type { CardOperation } from "@/types/edit-operation";
+} from "@transcriptcut/shared/cards/layout";
+import { ASS_LINE_PER_EM } from "@transcriptcut/shared/captions/style";
+import type { CardOperation } from "@transcriptcut/shared/types/edit-operation";
 
 /**
  * A title card over the player, laid out from the same percentages the

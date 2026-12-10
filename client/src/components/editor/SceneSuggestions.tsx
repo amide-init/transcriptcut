@@ -10,7 +10,7 @@ import { useSceneSuggestionStore } from "@/stores/scene-suggestion-store";
 import { operationsForSuggestions, suggestionsFromChapters, type SceneSuggestion } from "@/lib/scenes/suggestions";
 import { formatTimecode } from "@/lib/timeline/format";
 import { Button } from "@/components/ui/button";
-import type { ResolvedChapter } from "@/types/publishing";
+import type { ResolvedChapter } from "@transcriptcut/shared/types/publishing";
 
 type ApiError = { success: false; error: { message: string } };
 type ShotJob = { id: string; status: "queued" | "processing" | "completed" | "failed"; shots: number[] | null; error: string | null };

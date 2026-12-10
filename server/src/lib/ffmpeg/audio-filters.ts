@@ -1,4 +1,4 @@
-import type { AudioSettings, DenoiseLevel, LoudnessTarget } from "@/types/audio-settings";
+import type { AudioSettings, DenoiseLevel, LoudnessTarget } from "@transcriptcut/shared/types/audio-settings";
 
 /**
  * Maps AudioSettings (enums/booleans only) onto fixed ffmpeg audio filter

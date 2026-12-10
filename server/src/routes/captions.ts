@@ -1,10 +1,10 @@
 import { Hono } from "hono";
 import { prisma } from "@/lib/db/client";
-import { generateCaptions } from "@/lib/captions/generate";
+import { generateCaptions } from "@transcriptcut/shared/captions/generate";
 import { toSrt, toVtt } from "@/lib/captions/format";
 import { errorResponse } from "@/lib/http";
-import type { Transcript } from "@/types/transcript";
-import type { CutOperation, EditOperation } from "@/types/edit-operation";
+import type { Transcript } from "@transcriptcut/shared/types/transcript";
+import type { CutOperation, EditOperation } from "@transcriptcut/shared/types/edit-operation";
 
 export const captionsRoute = new Hono();
 

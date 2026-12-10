@@ -3,13 +3,13 @@ import path from "node:path";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/db/client";
 import { resolveInDataDir } from "@/lib/storage/local";
-import { computePlayableRanges } from "@/lib/timeline/cuts";
+import { computePlayableRanges } from "@transcriptcut/shared/timeline/cuts";
 import { buildAudioOnlyRenderArgs } from "@/lib/ffmpeg/plan";
 import { buildAudioFilterChain } from "@/lib/ffmpeg/audio-filters";
 import { runFfmpeg } from "@/lib/ffmpeg/run";
 import { resolveLoudnessGain } from "@/lib/ffmpeg/render-job";
-import type { AudioSettings } from "@/types/audio-settings";
-import type { CutOperation, EditOperation } from "@/types/edit-operation";
+import type { AudioSettings } from "@transcriptcut/shared/types/audio-settings";
+import type { CutOperation, EditOperation } from "@transcriptcut/shared/types/edit-operation";
 import { previewWindow } from "@/lib/timeline/preview-window";
 
 /** Length of the before/after sample, in edited (post-cut) seconds. */

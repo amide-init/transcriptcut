@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObjec
 import { usePlayerStore } from "@/stores/player-store";
 import { useMediaStore } from "@/stores/media-store";
 import { programPlayhead, type Program } from "@/lib/timeline/useProgram";
-import type { PlacedOverlay } from "@/lib/timeline/program";
-import type { OverlayCorner } from "@/types/edit-operation";
+import type { PlacedOverlay } from "@transcriptcut/shared/timeline/program";
+import type { OverlayCorner } from "@transcriptcut/shared/types/edit-operation";
 
 /** Must match PIP_WIDTH_FRACTION / PIP_INSET_FRACTION in the server's lib/ffmpeg/plan.ts. */
 const PIP_WIDTH_PERCENT = 32;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildAudioOnlyRenderArgs, buildLoudnessAnalysisArgs, buildRenderArgs } from "@/lib/ffmpeg/plan";
-import { DEFAULT_VIDEO_PROPERTIES } from "@/types/video-properties";
+import { DEFAULT_VIDEO_PROPERTIES } from "@transcriptcut/shared/types/video-properties";
 
 const baseArgs = {
   inputPath: "/data/in.mp4",

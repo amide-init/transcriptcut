@@ -3,10 +3,10 @@ import { prisma } from "@/lib/db/client";
 import { deleteProjectDir, ensureProjectDirs } from "@/lib/storage/local";
 import { createProjectSchema, updateProjectSchema } from "@/lib/validation/project";
 import { errorResponse } from "@/lib/http";
-import type { Project } from "@/types/project";
-import type { Transcript } from "@/types/transcript";
-import type { EditOperation } from "@/types/edit-operation";
-import { normalizeCaptionStyle } from "@/lib/captions/style";
+import type { Project } from "@transcriptcut/shared/types/project";
+import type { Transcript } from "@transcriptcut/shared/types/transcript";
+import type { EditOperation } from "@transcriptcut/shared/types/edit-operation";
+import { normalizeCaptionStyle } from "@transcriptcut/shared/captions/style";
 
 export const projectsRoute = new Hono();
 

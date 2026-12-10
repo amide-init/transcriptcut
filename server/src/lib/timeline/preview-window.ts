@@ -1,4 +1,4 @@
-import type { PlayableRange } from "@/types/timeline";
+import type { PlayableRange } from "@transcriptcut/shared/types/timeline";
 
 /**
  * The slice of the edited program to preview: up to `seconds` of playable

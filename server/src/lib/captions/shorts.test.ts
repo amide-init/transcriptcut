@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { splitCuesForShorts } from "@/lib/captions/generate";
+import { splitCuesForShorts } from "@transcriptcut/shared/captions/generate";
 import { toAssCaptions } from "@/lib/captions/format";
-import { DEFAULT_CAPTION_STYLE } from "@/lib/captions/style";
+import { DEFAULT_CAPTION_STYLE } from "@transcriptcut/shared/captions/style";
 
 const cue = (words: string[]) => ({
   start: 0,

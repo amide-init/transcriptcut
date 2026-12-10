@@ -7,7 +7,7 @@ import { errorResponse } from "@/lib/http";
 import { getMaxUploadBytes } from "@/lib/limits";
 import { logger } from "@/lib/logger";
 import { probeDuration, probeVideoStream } from "@/lib/ffmpeg/probe";
-import type { EditOperation } from "@/types/edit-operation";
+import type { EditOperation } from "@transcriptcut/shared/types/edit-operation";
 
 export const mediaRoute = new Hono();
 

@@ -3,15 +3,15 @@ import path from "node:path";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/db/client";
 import { resolveInDataDir, statAsset } from "@/lib/storage/local";
-import { computePlayableRanges } from "@/lib/timeline/cuts";
+import { computePlayableRanges } from "@transcriptcut/shared/timeline/cuts";
 import { buildAudioOnlyRenderArgs, buildLoudnessAnalysisArgs, buildRenderArgs } from "@/lib/ffmpeg/plan";
 import { resolveProgramChapters, toFfmetadata } from "@/lib/publishing/chapters";
 import { clipAsCuts } from "@/lib/clips/clips";
 import { captionStyleSchema } from "@/lib/validation/caption-style";
-import { CLIP_ASPECTS, CLIP_OUTPUT_SIZE, type ClipAspect } from "@/types/clips";
-import { getEditedDuration } from "@/lib/timeline/cuts";
+import { CLIP_ASPECTS, CLIP_OUTPUT_SIZE, type ClipAspect } from "@transcriptcut/shared/types/clips";
+import { getEditedDuration } from "@transcriptcut/shared/timeline/cuts";
 import { exportFormatSchema } from "@/lib/validation/publishing";
-import type { Chapter, ExportFormat } from "@/types/publishing";
+import type { Chapter, ExportFormat } from "@transcriptcut/shared/types/publishing";
 import {
   buildAudioFilterChain,
   buildLoudnessAnalysisChain,
@@ -32,19 +32,19 @@ import {
   isPlainProgram,
   placeOverlays,
   type CardSlot,
-} from "@/lib/timeline/program";
+} from "@transcriptcut/shared/timeline/program";
 import { toCardsAss } from "@/lib/cards/ass";
-import type { CaptionCue } from "@/lib/captions/generate";
-import { generateCaptions, splitCuesForShorts } from "@/lib/captions/generate";
+import type { CaptionCue } from "@transcriptcut/shared/captions/generate";
+import { generateCaptions, splitCuesForShorts } from "@transcriptcut/shared/captions/generate";
 import { toAssCaptions } from "@/lib/captions/format";
 import { CAPTION_FONTS_DIR } from "@/lib/captions/fonts";
-import { DEFAULT_CAPTION_STYLE, type CaptionStyle } from "@/lib/captions/style";
-import { DEFAULT_VIDEO_PROPERTIES } from "@/types/video-properties";
-import { toLogoPosition } from "@/lib/video/logo";
-import type { CutOperation, EditOperation } from "@/types/edit-operation";
-import type { Transcript } from "@/types/transcript";
-import type { PlayableRange } from "@/types/timeline";
-import type { AudioSettings } from "@/types/audio-settings";
+import { DEFAULT_CAPTION_STYLE, type CaptionStyle } from "@transcriptcut/shared/captions/style";
+import { DEFAULT_VIDEO_PROPERTIES } from "@transcriptcut/shared/types/video-properties";
+import { toLogoPosition } from "@transcriptcut/shared/video/logo";
+import type { CutOperation, EditOperation } from "@transcriptcut/shared/types/edit-operation";
+import type { Transcript } from "@transcriptcut/shared/types/transcript";
+import type { PlayableRange } from "@transcriptcut/shared/types/timeline";
+import type { AudioSettings } from "@transcriptcut/shared/types/audio-settings";
 
 /** Close enough to the loudness target to stop correcting (in LU). */
 const LOUDNESS_TOLERANCE_LU = 0.3;

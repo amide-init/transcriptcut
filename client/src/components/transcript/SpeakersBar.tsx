@@ -8,9 +8,9 @@ import { useProjectStore } from "@/stores/project-store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { listSpeakers, speakerColor } from "@/lib/transcript/speakers";
-import { cutsOverlapping, isFullyCut, padCutStart, wordSpanBounds } from "@/lib/timeline/cuts";
-import type { CutOperation } from "@/types/edit-operation";
-import type { Transcript } from "@/types/transcript";
+import { cutsOverlapping, isFullyCut, padCutStart, wordSpanBounds } from "@transcriptcut/shared/timeline/cuts";
+import type { CutOperation } from "@transcriptcut/shared/types/edit-operation";
+import type { Transcript } from "@transcriptcut/shared/types/transcript";
 
 type Job = {
   status: "queued" | "processing" | "completed" | "failed";

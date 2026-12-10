@@ -1,4 +1,4 @@
-import type { Transcript } from "@/types/transcript";
+import type { Transcript } from "@transcriptcut/shared/types/transcript";
 
 export type SilenceGap = {
   start: number;

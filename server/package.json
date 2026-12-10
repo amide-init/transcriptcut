@@ -14,6 +14,7 @@
   "dependencies": {
     "@prisma/adapter-libsql": "^7.10.0",
     "@prisma/client": "^7.10.0",
+    "@transcriptcut/shared": "workspace:*",
     "hono": "^4.9.10",
     "openai": "^6.49.0",
     "zod": "^4.6.5"

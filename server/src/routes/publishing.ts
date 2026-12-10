@@ -3,8 +3,8 @@ import type { Context } from "hono";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/db/client";
 import { errorResponse } from "@/lib/http";
-import { computePlayableRanges, getEditedDuration } from "@/lib/timeline/cuts";
-import { cardsDuration, editedRangeToProgram, placeCards } from "@/lib/timeline/program";
+import { computePlayableRanges, getEditedDuration } from "@transcriptcut/shared/timeline/cuts";
+import { cardsDuration, editedRangeToProgram, placeCards } from "@transcriptcut/shared/timeline/program";
 import { buildEditedSentences, formatTranscript } from "@/lib/publishing/edited-transcript";
 import {
   chaptersFromPicks,
@@ -15,9 +15,9 @@ import {
 } from "@/lib/publishing/chapters";
 import { generateChapterPicks, generateShowNotes } from "@/lib/ai/publishing";
 import { updateChaptersSchema, updateShowNotesSchema } from "@/lib/validation/publishing";
-import type { Chapter, ShowNotes } from "@/types/publishing";
-import type { CutOperation, EditOperation } from "@/types/edit-operation";
-import type { Transcript } from "@/types/transcript";
+import type { Chapter, ShowNotes } from "@transcriptcut/shared/types/publishing";
+import type { CutOperation, EditOperation } from "@transcriptcut/shared/types/edit-operation";
+import type { Transcript } from "@transcriptcut/shared/types/transcript";
 
 export const publishingRoute = new Hono();
 

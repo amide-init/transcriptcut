@@ -1,11 +1,11 @@
 import type { EditedSentence } from "@/lib/publishing/edited-transcript";
-import type { CutOperation } from "@/types/edit-operation";
+import type { CutOperation } from "@transcriptcut/shared/types/edit-operation";
 import {
   HIGHLIGHT_MAX_SECONDS,
   HIGHLIGHT_MIN_SECONDS,
   MAX_HIGHLIGHTS,
   type Clip,
-} from "@/types/clips";
+} from "@transcriptcut/shared/types/clips";
 
 /**
  * Clip rules. Pure functions only, so they're unit-testable (claude.md

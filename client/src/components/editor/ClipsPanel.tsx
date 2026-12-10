@@ -7,7 +7,7 @@ import { usePlayerStore } from "@/stores/player-store";
 import { useTranscriptStore } from "@/stores/transcript-store";
 import { useClipStore } from "@/stores/clip-store";
 import { Button } from "@/components/ui/button";
-import { CLIP_ASPECTS, CLIP_MAX_SECONDS, CLIP_MIN_SECONDS, type Clip } from "@/types/clips";
+import { CLIP_ASPECTS, CLIP_MAX_SECONDS, CLIP_MIN_SECONDS, type Clip } from "@transcriptcut/shared/types/clips";
 
 type ClipsResponse = { success: true; clips: Clip[] } | { success: false; error: { message: string } };
 type RenderState =

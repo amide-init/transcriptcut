@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DEFAULT_AUDIO_SETTINGS, DENOISE_LEVELS, LOUDNESS_TARGETS, type AudioSettings } from "@/types/audio-settings";
+import { DEFAULT_AUDIO_SETTINGS, DENOISE_LEVELS, LOUDNESS_TARGETS, type AudioSettings } from "@transcriptcut/shared/types/audio-settings";
 
 export const audioSettingsSchema = z.object({
   loudnessTarget: z.enum(LOUDNESS_TARGETS),

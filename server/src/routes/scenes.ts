@@ -6,8 +6,8 @@ import { runShotJob } from "@/lib/ffmpeg/shots";
 import { generateScenePicks } from "@/lib/ai/scenes";
 import { buildEditedSentences } from "@/lib/publishing/edited-transcript";
 import { minSceneSeconds, scenesFromPicks } from "@/lib/scenes/suggest";
-import type { CutOperation, EditOperation } from "@/types/edit-operation";
-import type { Transcript } from "@/types/transcript";
+import type { CutOperation, EditOperation } from "@transcriptcut/shared/types/edit-operation";
+import type { Transcript } from "@transcriptcut/shared/types/transcript";
 
 export const scenesRoute = new Hono();
 

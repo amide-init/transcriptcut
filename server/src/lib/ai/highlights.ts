@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getOpenAiApiKey } from "@/lib/settings";
 import { formatTimestamp, type EditedSentence } from "@/lib/publishing/edited-transcript";
 import type { HighlightPick } from "@/lib/clips/clips";
-import { HIGHLIGHT_MAX_SECONDS, HIGHLIGHT_MIN_SECONDS, MAX_HIGHLIGHTS } from "@/types/clips";
+import { HIGHLIGHT_MAX_SECONDS, HIGHLIGHT_MIN_SECONDS, MAX_HIGHLIGHTS } from "@transcriptcut/shared/types/clips";
 
 // Constructed fresh per call -- see the identical note in lib/ai/transcribe.ts.
 function getOpenAI(): OpenAI {

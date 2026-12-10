@@ -4,7 +4,7 @@
   "scripts": {
     "dev": "concurrently -n client,server -c blue,green \"pnpm --filter client dev\" \"pnpm --filter server dev\"",
     "build": "pnpm --filter client build && pnpm --filter server build",
-    "test": "pnpm --filter client test && pnpm --filter server test",
+    "test": "pnpm --filter shared test && pnpm --filter client test && pnpm --filter server test",
     "lint": "pnpm --filter client lint"
   },
   "devDependencies": {

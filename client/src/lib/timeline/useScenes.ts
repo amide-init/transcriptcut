@@ -2,9 +2,9 @@ import { useCallback, useMemo } from "react";
 import { usePlayerStore } from "@/stores/player-store";
 import { useTimelineStore } from "@/stores/timeline-store";
 import { useTranscriptStore } from "@/stores/transcript-store";
-import { computePlayableRanges } from "@/lib/timeline/cuts";
+import { computePlayableRanges } from "@transcriptcut/shared/timeline/cuts";
 import { buildScenes, snapToWordGap, type Scene } from "@/lib/timeline/scenes";
-import type { CutOperation } from "@/types/edit-operation";
+import type { CutOperation } from "@transcriptcut/shared/types/edit-operation";
 
 /** Minimum distance from an existing boundary (or either end) for a new split. */
 const MIN_SCENE_SECONDS = 0.5;

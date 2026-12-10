@@ -6,7 +6,7 @@ import { useProjectStore } from "@/stores/project-store";
 import { usePlayerStore } from "@/stores/player-store";
 import { useTimelineStore } from "@/stores/timeline-store";
 import { Button } from "@/components/ui/button";
-import type { ResolvedChapter, ShowNotes } from "@/types/publishing";
+import type { ResolvedChapter, ShowNotes } from "@transcriptcut/shared/types/publishing";
 
 type PublishingResponse =
   | { success: true; chapters: ResolvedChapter[]; youtubeChapters: string; showNotes: ShowNotes | null }

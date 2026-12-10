@@ -3,11 +3,11 @@ import { useParams } from "react-router-dom";
 import { EditorHydrator } from "@/components/editor/EditorHydrator";
 import { NotFoundRoute } from "@/routes/NotFoundRoute";
 import { toLogoPosition } from "@/lib/video/logo";
-import type { Transcript } from "@/types/transcript";
-import type { EditOperation } from "@/types/edit-operation";
-import type { CaptionStyle } from "@/lib/captions/style";
-import type { VideoProperties } from "@/types/video-properties";
-import type { AudioSettings } from "@/types/audio-settings";
+import type { Transcript } from "@transcriptcut/shared/types/transcript";
+import type { EditOperation } from "@transcriptcut/shared/types/edit-operation";
+import type { CaptionStyle } from "@transcriptcut/shared/captions/style";
+import type { VideoProperties } from "@transcriptcut/shared/types/video-properties";
+import type { AudioSettings } from "@transcriptcut/shared/types/audio-settings";
 
 type ProjectDetailResponse = {
   success: true;

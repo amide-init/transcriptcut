@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { toAssCaptions, toSrt, toVtt } from "@/lib/captions/format";
-import { DEFAULT_CAPTION_STYLE } from "@/lib/captions/style";
-import type { CaptionCue } from "@/lib/captions/generate";
+import { DEFAULT_CAPTION_STYLE } from "@transcriptcut/shared/captions/style";
+import type { CaptionCue } from "@transcriptcut/shared/captions/generate";
 
 const cues: CaptionCue[] = [
   {

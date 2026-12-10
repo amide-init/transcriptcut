@@ -1,6 +1,6 @@
-import type { PlayableRange } from "@/types/timeline";
-import type { Fade, ItemPad, Join, ProgramItem } from "@/lib/timeline/program";
-import { OVERLAY_CORNERS, type OverlayCorner, type OverlayMode } from "@/types/edit-operation";
+import type { PlayableRange } from "@transcriptcut/shared/types/timeline";
+import type { Fade, ItemPad, Join, ProgramItem } from "@transcriptcut/shared/timeline/program";
+import { OVERLAY_CORNERS, type OverlayCorner, type OverlayMode } from "@transcriptcut/shared/types/edit-operation";
 import { getFfmpegFilter } from "@/lib/ffmpeg/filters";
 import { buildPropertiesFilter } from "@/lib/ffmpeg/properties";
 import {
@@ -10,8 +10,8 @@ import {
   LOGO_PADDING_MIN_PERCENT,
   logoPositionToOverlayXY,
   type LogoPosition,
-} from "@/lib/video/logo";
-import type { VideoProperties } from "@/types/video-properties";
+} from "@transcriptcut/shared/video/logo";
+import type { VideoProperties } from "@transcriptcut/shared/types/video-properties";
 
 /**
  * How much of each cut is smoothed with a crossfade instead of a hard

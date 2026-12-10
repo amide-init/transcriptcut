@@ -2,7 +2,7 @@
 
 import { RotateCcw } from "lucide-react";
 import { useProjectStore } from "@/stores/project-store";
-import { DEFAULT_VIDEO_PROPERTIES, VIDEO_PROPERTY_FIELDS } from "@/types/video-properties";
+import { DEFAULT_VIDEO_PROPERTIES, VIDEO_PROPERTY_FIELDS } from "@transcriptcut/shared/types/video-properties";
 
 const SECTIONS = ["Color", "Light"] as const;
 

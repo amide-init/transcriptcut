@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { usePlayerStore } from "@/stores/player-store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { CARD_BACKGROUNDS } from "@/lib/cards/layout";
+import { CARD_BACKGROUNDS } from "@transcriptcut/shared/cards/layout";
 import {
   CARD_MAX_SECONDS,
   CARD_MIN_SECONDS,
@@ -13,7 +13,7 @@ import {
   CARD_TITLE_MAX,
   type CardOperation,
   type CardTemplate,
-} from "@/types/edit-operation";
+} from "@transcriptcut/shared/types/edit-operation";
 
 const TEMPLATE_LABELS: Record<CardTemplate, string> = {
   title: "Title",

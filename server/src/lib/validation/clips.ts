@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CLIP_ASPECTS, CLIP_MAX_SECONDS, CLIP_MIN_SECONDS } from "@/types/clips";
+import { CLIP_ASPECTS, CLIP_MAX_SECONDS, CLIP_MIN_SECONDS } from "@transcriptcut/shared/types/clips";
 
 const name = z.string().trim().min(1).max(80);
 

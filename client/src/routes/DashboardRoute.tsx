@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Dashboard } from "@/components/dashboard/Dashboard";
-import type { Project } from "@/types/project";
+import type { Project } from "@transcriptcut/shared/types/project";
 
 export function DashboardRoute() {
   const [projects, setProjects] = useState<Project[] | null>(null);

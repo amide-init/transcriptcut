@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { CutOperation, EditOperation, SplitOperation } from "@/types/edit-operation";
+import type { CutOperation, EditOperation, SplitOperation } from "@transcriptcut/shared/types/edit-operation";
 
 /**
  * One undoable step: the operations it added and the ones it removed.

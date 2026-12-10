@@ -2,7 +2,7 @@
 
 import { useClipStore } from "@/stores/clip-store";
 import { usePlayerStore } from "@/stores/player-store";
-import { CLIP_OUTPUT_SIZE } from "@/types/clips";
+import { CLIP_OUTPUT_SIZE } from "@transcriptcut/shared/types/clips";
 
 /**
  * Outlines the focused clip's crop on the player and dims what will be cut

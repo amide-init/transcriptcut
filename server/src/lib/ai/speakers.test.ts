@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { assignSpeakers, mergeDiarizedChunks, pickReferenceSpans } from "@/lib/ai/speakers";
-import type { Transcript } from "@/types/transcript";
+import type { Transcript } from "@transcriptcut/shared/types/transcript";
 
 const w = (id: string, text: string, start: number, end: number) => ({ id, text, start, end });
 

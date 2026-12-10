@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { prisma } from "@/lib/db/client";
 import { updateSpeakerSchema } from "@/lib/validation/transcript";
 import { errorResponse } from "@/lib/http";
-import type { Transcript } from "@/types/transcript";
+import type { Transcript } from "@transcriptcut/shared/types/transcript";
 
 export const transcriptRoute = new Hono();
 

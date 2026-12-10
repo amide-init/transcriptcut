@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { Transcript } from "@/types/transcript";
+import type { Transcript } from "@transcriptcut/shared/types/transcript";
 import type { SilenceGap } from "@/lib/timeline/silence";
 
 type TranscriptStore = {

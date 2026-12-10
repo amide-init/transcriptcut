@@ -1,7 +1,7 @@
 import { useEffect, useRef, type RefObject } from "react";
 import { useClipStore } from "@/stores/clip-store";
 import { usePlayerStore } from "@/stores/player-store";
-import { padAt } from "@/lib/timeline/program";
+import { padAt } from "@transcriptcut/shared/timeline/program";
 import type { Program } from "@/lib/timeline/useProgram";
 
 /**

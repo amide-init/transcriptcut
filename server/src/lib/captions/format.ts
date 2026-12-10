@@ -1,4 +1,4 @@
-import type { CaptionCue } from "@/lib/captions/generate";
+import type { CaptionCue } from "@transcriptcut/shared/captions/generate";
 import {
   ALIGNMENT_BY_POSITION,
   buildAssStyleFields,
@@ -8,7 +8,7 @@ import {
   CAPTION_REFERENCE_WIDTH,
   hexToAssColor,
   type CaptionStyle,
-} from "@/lib/captions/style";
+} from "@transcriptcut/shared/captions/style";
 
 function pad(n: number, width = 2): string {
   return n.toString().padStart(width, "0");

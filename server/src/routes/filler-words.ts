@@ -3,7 +3,7 @@ import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/db/client";
 import { detectFillerWords } from "@/lib/ai/filler-words";
 import { errorResponse } from "@/lib/http";
-import type { Transcript } from "@/types/transcript";
+import type { Transcript } from "@transcriptcut/shared/types/transcript";
 
 export const fillerWordsRoute = new Hono();
 

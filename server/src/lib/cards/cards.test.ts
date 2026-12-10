@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { toCardsAss } from "@/lib/cards/ass";
-import { cardTextColor, cardTextOpacity, layoutCard } from "@/lib/cards/layout";
-import type { CardOperation } from "@/types/edit-operation";
+import { cardTextColor, cardTextOpacity, layoutCard } from "@transcriptcut/shared/cards/layout";
+import type { CardOperation } from "@transcriptcut/shared/types/edit-operation";
 
 const card: CardOperation = {
   id: "c1",

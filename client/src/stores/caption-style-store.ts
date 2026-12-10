@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { DEFAULT_CAPTION_STYLE, normalizeCaptionStyle, type CaptionStyle } from "@/lib/captions/style";
+import { DEFAULT_CAPTION_STYLE, normalizeCaptionStyle, type CaptionStyle } from "@transcriptcut/shared/captions/style";
 
 type CaptionStyleStore = {
   projectId: string | null;

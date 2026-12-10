@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CAPTION_FONTS, CAPTION_OUTLINES, CAPTION_POSITIONS, DEFAULT_CAPTION_STYLE } from "@/lib/captions/style";
+import { CAPTION_FONTS, CAPTION_OUTLINES, CAPTION_POSITIONS, DEFAULT_CAPTION_STYLE } from "@transcriptcut/shared/captions/style";
 
 const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Expected a '#RRGGBB' hex color.");
 

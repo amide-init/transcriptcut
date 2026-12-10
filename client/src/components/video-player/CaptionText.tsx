@@ -9,7 +9,7 @@ import {
   captionText,
   type CaptionPosition,
   type CaptionStyle,
-} from "@/lib/captions/style";
+} from "@transcriptcut/shared/captions/style";
 
 /**
  * Vertical placement like libass's numpad alignment. `cqh` ties the inset

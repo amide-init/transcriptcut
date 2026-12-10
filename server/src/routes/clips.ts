@@ -7,9 +7,9 @@ import { buildEditedSentences } from "@/lib/publishing/edited-transcript";
 import { highlightsFromPicks } from "@/lib/clips/clips";
 import { findHighlightPicks } from "@/lib/ai/highlights";
 import { createClipSchema, updateClipSchema } from "@/lib/validation/clips";
-import type { Clip, ClipAspect } from "@/types/clips";
-import type { CutOperation, EditOperation } from "@/types/edit-operation";
-import type { Transcript } from "@/types/transcript";
+import type { Clip, ClipAspect } from "@transcriptcut/shared/types/clips";
+import type { CutOperation, EditOperation } from "@transcriptcut/shared/types/edit-operation";
+import type { Transcript } from "@transcriptcut/shared/types/transcript";
 
 export const clipsRoute = new Hono();
 

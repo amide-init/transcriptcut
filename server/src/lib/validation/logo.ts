@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { LOGO_PADDING_MAX_PERCENT, LOGO_PADDING_MIN_PERCENT, LOGO_POSITIONS } from "@/lib/video/logo";
+import { LOGO_PADDING_MAX_PERCENT, LOGO_PADDING_MIN_PERCENT, LOGO_POSITIONS } from "@transcriptcut/shared/video/logo";
 
 /** Percent of frame width/height, not raw pixels -- see lib/video/logo.ts. */
 const padding = z.number().min(LOGO_PADDING_MIN_PERCENT).max(LOGO_PADDING_MAX_PERCENT);

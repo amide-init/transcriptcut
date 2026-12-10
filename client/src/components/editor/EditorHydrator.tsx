@@ -7,11 +7,11 @@ import { useTimelineStore } from "@/stores/timeline-store";
 import { useCaptionStyleStore } from "@/stores/caption-style-store";
 import { useMediaStore } from "@/stores/media-store";
 import { EditorLayout } from "@/components/editor/EditorLayout";
-import type { Transcript } from "@/types/transcript";
-import type { EditOperation } from "@/types/edit-operation";
-import type { CaptionStyle } from "@/lib/captions/style";
-import type { VideoProperties } from "@/types/video-properties";
-import type { AudioSettings } from "@/types/audio-settings";
+import type { Transcript } from "@transcriptcut/shared/types/transcript";
+import type { EditOperation } from "@transcriptcut/shared/types/edit-operation";
+import type { CaptionStyle } from "@transcriptcut/shared/captions/style";
+import type { VideoProperties } from "@transcriptcut/shared/types/video-properties";
+import type { AudioSettings } from "@transcriptcut/shared/types/audio-settings";
 import type { LogoPosition } from "@/lib/video/logo";
 
 type HydrateProject = {

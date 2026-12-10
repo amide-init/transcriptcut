@@ -1,5 +1,5 @@
 import { assTimestamp, escapeAssText } from "@/lib/captions/format";
-import { ASS_LINE_PER_EM, CAPTION_FONT_INFO, hexToAssColor } from "@/lib/captions/style";
+import { ASS_LINE_PER_EM, CAPTION_FONT_INFO, hexToAssColor } from "@transcriptcut/shared/captions/style";
 import {
   CARD_FONT,
   CARD_SECONDARY_OPACITY,
@@ -8,8 +8,8 @@ import {
   cardTextColor,
   layoutCard,
   type CardLine,
-} from "@/lib/cards/layout";
-import type { CardOperation } from "@/types/edit-operation";
+} from "@transcriptcut/shared/cards/layout";
+import type { CardOperation } from "@transcriptcut/shared/types/edit-operation";
 
 /** Numpad alignment for each anchor: bottom-center, top-center, center. */
 const ALIGNMENT: Record<CardLine["anchor"], number> = { above: 2, below: 8, center: 5 };

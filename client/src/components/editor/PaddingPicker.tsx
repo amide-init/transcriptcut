@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useTimelineStore } from "@/stores/timeline-store";
-import { CARD_BACKGROUNDS } from "@/lib/cards/layout";
-import type { PadOperation } from "@/types/edit-operation";
+import { CARD_BACKGROUNDS } from "@transcriptcut/shared/cards/layout";
+import type { PadOperation } from "@transcriptcut/shared/types/edit-operation";
 
 const SIZES = [
   { value: 5, label: "Small" },

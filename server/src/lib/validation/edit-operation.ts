@@ -12,7 +12,7 @@ import {
   TRANSITION_KINDS,
   TRANSITION_MAX_SECONDS,
   TRANSITION_MIN_SECONDS,
-} from "@/types/edit-operation";
+} from "@transcriptcut/shared/types/edit-operation";
 
 /**
  * Card text is burned in through a generated ASS file: braces and

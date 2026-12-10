@@ -11,7 +11,7 @@ import {
   type AudioSettings,
   type DenoiseLevel,
   type LoudnessTarget,
-} from "@/types/audio-settings";
+} from "@transcriptcut/shared/types/audio-settings";
 
 const LOUDNESS_OPTIONS: { value: LoudnessTarget; label: string; hint: string }[] = [
   { value: "off", label: "Off", hint: "Keep the original level" },

@@ -1,6 +1,6 @@
 import { create } from "zustand";
-import { DEFAULT_VIDEO_PROPERTIES, type VideoProperties } from "@/types/video-properties";
-import { DEFAULT_AUDIO_SETTINGS, type AudioSettings } from "@/types/audio-settings";
+import { DEFAULT_VIDEO_PROPERTIES, type VideoProperties } from "@transcriptcut/shared/types/video-properties";
+import { DEFAULT_AUDIO_SETTINGS, type AudioSettings } from "@transcriptcut/shared/types/audio-settings";
 import {
   DEFAULT_LOGO_OPACITY,
   DEFAULT_LOGO_PADDING_PERCENT,

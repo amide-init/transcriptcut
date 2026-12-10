@@ -1,5 +1,5 @@
-import { itemStartTimes, programItemDuration, type Fade, type Join, type ProgramItem } from "@/lib/timeline/program";
-import type { CardOperation } from "@/types/edit-operation";
+import { itemStartTimes, programItemDuration, type Fade, type Join, type ProgramItem } from "@transcriptcut/shared/timeline/program";
+import type { CardOperation } from "@transcriptcut/shared/types/edit-operation";
 
 /**
  * What the preview should lay over the player at a program time to show

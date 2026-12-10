@@ -1,7 +1,7 @@
 "use client";
 
 import { useTimelineStore } from "@/stores/timeline-store";
-import type { TransitionKind, TransitionOperation } from "@/types/edit-operation";
+import type { TransitionKind, TransitionOperation } from "@transcriptcut/shared/types/edit-operation";
 
 const DURATIONS = [0.5, 1, 1.5, 2];
 const selectClass =

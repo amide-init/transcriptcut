@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db/client";
 import { errorResponse } from "@/lib/http";
 import { TRANSCRIPT_JOB_KINDS } from "@/lib/jobs";
 import { runDiarizationJob } from "@/lib/ai/diarization-job";
-import type { Transcript } from "@/types/transcript";
+import type { Transcript } from "@transcriptcut/shared/types/transcript";
 
 export const speakersRoute = new Hono();
 

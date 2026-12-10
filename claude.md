@@ -645,7 +645,7 @@ subtitle, 1-10s, solid color) before the content at its source time `at`
 -- a scene start, 0 for an intro, the duration for an outro. Cards add
 time that isn't in the source, so there are three clocks: source, edited
 (cuts removed, `cuts.ts`) and **program** (edited plus cards,
-`lib/timeline/program.ts`, duplicated client/server). Code that already
+`shared/src/timeline/program.ts`, used by both client and server). Code that already
 works in edited time (captions, chapters, transcript export) shifts into
 program time through `editedToProgramTime`, so cuts and cards compose
 without knowing about each other. A card whose whole scene is cut is
@@ -732,7 +732,7 @@ in the video graph made ffmpeg hold GBs of decoded video; the export
 came out byte-identical with the pass split out. A SIGKILLed ffmpeg is reported as likely out
 of memory (`run.ts#describeFfmpegFailure`).
 
-**Caption styles**: `CaptionStyle` (`lib/captions/style.ts`, both copies)
+**Caption styles**: `CaptionStyle` (`shared/src/captions/style.ts`)
 holds only options both renderers draw identically -- font, size, bold,
 capitals, text colour, outline width (none/thin/medium/thick) and colour,
 an optional box (colour + opacity), word highlight and position -- and
@@ -1392,9 +1392,10 @@ A working transcript-based editor is more valuable than an unfinished full-featu
 
 # 31. Repository Structure
 
-Two packages in one pnpm workspace — `client/` (Vite + React, no server
-rendering) and `server/` (Bun + Hono, owns the database/filesystem/
-FFmpeg/AI calls):
+Three packages in one pnpm workspace — `client/` (Vite + React, no server
+rendering), `server/` (Bun + Hono, owns the database/filesystem/
+FFmpeg/AI calls) and `shared/` (`@transcriptcut/shared`: pure TypeScript
+both of them import, consumed as source with no build step):
 
 ```text
 client/
@@ -1408,10 +1409,7 @@ client/
     │   ├── timeline/
     │   ├── transcript/
     │   └── video-player/
-    ├── lib/                       (dual-use pure logic also needed server-side:
-    │                                video/, timeline/cuts.ts + sentences.ts,
-    │                                captions/style.ts + generate.ts — duplicated,
-    │                                not imported, across the client/server boundary)
+    ├── lib/                       (client-only logic and hooks)
     ├── types/
     └── stores/                    (Zustand: project, timeline, transcript, player, caption-style)
 
@@ -1427,8 +1425,18 @@ server/
         ├── ffmpeg/                (render-job orchestrator, argv builder, execFile wrapper)
         ├── storage/               (local filesystem helpers)
         ├── validation/            (Zod request schemas)
-        └── captions/, video/, timeline/  (server's copy of the dual-use logic above)
+        └── captions/, cards/, timeline/, ...  (server-only: .ass writers, ffmpeg glue)
+
+shared/src/                        (imported as @transcriptcut/shared/<path>)
+├── timeline/                      (cuts, program time, sentences)
+├── captions/                      (caption styles + themes, cue generation)
+├── cards/layout.ts, video/        (card layout, colour filters, properties, logo math)
+└── types/                         (edit operations, transcript, clips, publishing, ...)
 ```
+
+Anything the preview and the export must agree on (timing, caption and
+card layout, logo placement) belongs in `shared/`, so there is one copy
+and one set of tests. Keep it free of React, Node and Bun APIs.
 
 No `agents/`/`lib/langgraph/` directory exists in either package — the
 LangGraph Director/Editor/Validator pipeline (sections 5–8) was built,

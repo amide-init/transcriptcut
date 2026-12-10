@@ -13,7 +13,7 @@ import {
   type OverlayCorner,
   type OverlayMode,
   type OverlayOperation,
-} from "@/types/edit-operation";
+} from "@transcriptcut/shared/types/edit-operation";
 import type { MediaItem } from "@/types/media";
 
 /** How long new B-roll lasts when there's no transcript selection to cover. */

@@ -13,7 +13,7 @@ import {
 } from "@/lib/ffmpeg/audio";
 import { mergeChunkTranscripts, planChunks, type AudioChunk } from "@/lib/ai/chunking";
 import { transcribeFile } from "@/lib/ai/transcribe";
-import type { Transcript } from "@/types/transcript";
+import type { Transcript } from "@transcriptcut/shared/types/transcript";
 
 /** Parallel Whisper calls per job -- enough to cut a long episode's wait, few enough to stay clear of rate limits. */
 const CHUNK_CONCURRENCY = 3;

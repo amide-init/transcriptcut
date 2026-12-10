@@ -5,7 +5,7 @@ import { Download, Upload } from "lucide-react";
 import { useProjectStore } from "@/stores/project-store";
 import { useCaptionStyleStore } from "@/stores/caption-style-store";
 import { Button } from "@/components/ui/button";
-import type { ExportFormat } from "@/types/publishing";
+import type { ExportFormat } from "@transcriptcut/shared/types/publishing";
 
 const FORMAT_OPTIONS: { value: ExportFormat; label: string }[] = [
   { value: "mp4", label: "MP4 video" },

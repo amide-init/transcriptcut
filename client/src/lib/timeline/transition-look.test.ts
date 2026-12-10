@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { transitionLookAt } from "@/lib/timeline/transition-look";
-import type { ProgramItem } from "@/lib/timeline/program";
-import type { CardOperation } from "@/types/edit-operation";
+import type { ProgramItem } from "@transcriptcut/shared/timeline/program";
+import type { CardOperation } from "@transcriptcut/shared/types/edit-operation";
 
 const card: CardOperation = {
   id: "c1",

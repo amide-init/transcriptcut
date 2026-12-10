@@ -14,7 +14,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import type { Project } from "@/types/project";
+import type { Project } from "@transcriptcut/shared/types/project";
 
 function formatDuration(seconds: number | null): string | null {
   if (seconds === null) return null;

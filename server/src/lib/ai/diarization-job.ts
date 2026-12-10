@@ -10,7 +10,7 @@ import { diarizeFile, type KnownSpeakers } from "@/lib/ai/diarize";
 import { assignSpeakers, mergeDiarizedChunks, pickReferenceSpans, type SpeakerSpan } from "@/lib/ai/speakers";
 import { extractSpeechAudio, mapWithConcurrency, planSpeechChunks } from "@/lib/ai/transcription-job";
 import type { AudioChunk } from "@/lib/ai/chunking";
-import type { Transcript } from "@/types/transcript";
+import type { Transcript } from "@transcriptcut/shared/types/transcript";
 
 /** Parallel diarization calls after the first chunk. */
 const CHUNK_CONCURRENCY = 3;

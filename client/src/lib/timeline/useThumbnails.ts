@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { CutOperation } from "@/types/edit-operation";
-import { computePlayableRanges } from "@/lib/timeline/cuts";
+import type { CutOperation } from "@transcriptcut/shared/types/edit-operation";
+import { computePlayableRanges } from "@transcriptcut/shared/timeline/cuts";
 
 const THUMB_WIDTH = 160;
 const THUMB_HEIGHT = 90;

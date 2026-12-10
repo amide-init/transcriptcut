@@ -3,7 +3,7 @@ import { usePlayerStore } from "@/stores/player-store";
 import { transitionLookAt } from "@/lib/timeline/transition-look";
 import { programPlayhead, type Program } from "@/lib/timeline/useProgram";
 import { CardPreview } from "@/components/video-player/CardPreview";
-import type { CardOperation } from "@/types/edit-operation";
+import type { CardOperation } from "@transcriptcut/shared/types/edit-operation";
 
 /**
  * Previews transitions over the player: a color layer for dips and the

@@ -9,7 +9,7 @@ import {
   CAPTION_POSITIONS,
   CAPTION_THEMES,
   type CaptionStyle,
-} from "@/lib/captions/style";
+} from "@transcriptcut/shared/captions/style";
 import { CaptionText } from "@/components/video-player/CaptionText";
 import { useCaptionStyleStore } from "@/stores/caption-style-store";
 import { useProjectStore } from "@/stores/project-store";
