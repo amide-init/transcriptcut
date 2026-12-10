@@ -48,7 +48,7 @@ export function trackRenderJob(
 ): Promise<void> {
   const where = { id: jobId };
   return track(what, jobId, {
-    start: () => prisma.renderJob.update({ where, data: { status: "processing" } }),
+    start: () => prisma.renderJob.update({ where, data: { status: "processing", startedAt: new Date() } }),
     finish: (data) => prisma.renderJob.update({ where, data }),
     fail: (data) => prisma.renderJob.update({ where, data }),
   }, work);

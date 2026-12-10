@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { toPlaybackSpeed } from "@transcriptcut/shared/timeline/speed";
 import { prisma } from "@/lib/db/client";
 import { deleteProjectDir, ensureProjectDirs } from "@/lib/storage/local";
 import { createProjectSchema, updateProjectSchema } from "@/lib/validation/project";
@@ -102,6 +103,7 @@ projectsRoute.get("/:id", async (c) => {
       logoPaddingX: project.logoPaddingX,
       logoPaddingY: project.logoPaddingY,
       logoOpacity: project.logoOpacity,
+      speed: toPlaybackSpeed(project.speed),
       createdAt: project.createdAt,
       updatedAt: project.updatedAt,
     },

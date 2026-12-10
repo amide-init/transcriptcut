@@ -1,0 +1,4 @@
+-- AlterTable
+ALTER TABLE "RenderJob" ADD COLUMN "progress" REAL NOT NULL DEFAULT 0;
+ALTER TABLE "RenderJob" ADD COLUMN "stage" TEXT;
+ALTER TABLE "RenderJob" ADD COLUMN "startedAt" DATETIME;

@@ -64,7 +64,7 @@ export function runAudioPreviewJob(jobId: string, start: number, settings: Audio
     const paths = previewPaths(project.id, jobId);
     await mkdir(resolveInDataDir(paths.dir), { recursive: true });
 
-    const audioFilter = buildAudioFilterChain(settings, await resolveLoudnessGain(inputPath, window, settings, jobId));
+    const audioFilter = buildAudioFilterChain(settings, await resolveLoudnessGain({ inputPath, playableRanges: window }, settings, jobId));
     await runFfmpeg(
       buildAudioOnlyRenderArgs({ inputPath, outputPath: resolveInDataDir(paths.before), playableRanges: window })
     );

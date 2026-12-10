@@ -20,8 +20,24 @@ export class FfmpegNotFoundError extends Error {
  * ffmpeg build lacks libass and can't burn in captions, but a full build
  * (e.g. `ffmpeg-full`) is installed alongside it.
  */
-export async function runFfmpeg(args: string[]): Promise<void> {
-  await runFfmpegCapturingStderr(args);
+export async function runFfmpeg(args: string[], onProgress?: FfmpegProgress): Promise<void> {
+  await runFfmpegCapturingStderr(args, onProgress);
+}
+
+/** Called with how many seconds of output ffmpeg has written so far. */
+export type FfmpegProgress = (outputSeconds: number) => void;
+
+/**
+ * The output position in a chunk of ffmpeg's `-progress` report
+ * (`key=value` lines), in seconds, or null if the chunk has none. The last
+ * `out_time_us` wins; ffmpeg writes "N/A" before the first frame is out.
+ */
+export function parseProgressSeconds(chunk: string): number | null {
+  let seconds: number | null = null;
+  for (const match of chunk.matchAll(/^out_time_us=(\d+)\s*$/gm)) {
+    seconds = Number(match[1]) / 1_000_000;
+  }
+  return seconds;
 }
 
 /**
@@ -29,12 +45,15 @@ export async function runFfmpeg(args: string[]): Promise<void> {
  * analysis passes (e.g. silencedetect) whose results ffmpeg only reports as
  * log lines, never as an output file.
  */
-export function runFfmpegCapturingStderr(args: string[]): Promise<string> {
+export function runFfmpegCapturingStderr(args: string[], onProgress?: FfmpegProgress): Promise<string> {
   const binary = process.env.FFMPEG_PATH || "ffmpeg";
+  // -progress is a global option, so it goes before the inputs; its report
+  // goes to stdout, leaving stderr's log as it was for error messages.
+  const argv = onProgress ? ["-progress", "pipe:1", ...args] : args;
   return new Promise((resolve, reject) => {
     // turbopackIgnore: binary is an external system executable (resolved via
     // PATH or FFMPEG_PATH), never a project file -- it must not be traced.
-    execFile(/* turbopackIgnore: true */ binary, args, { maxBuffer: 1024 * 1024 * 50 }, (error, _stdout, stderr) => {
+    const child = execFile(/* turbopackIgnore: true */ binary, argv, { maxBuffer: 1024 * 1024 * 50 }, (error, _stdout, stderr) => {
       if (!error) {
         resolve(stderr);
         return;
@@ -45,6 +64,12 @@ export function runFfmpegCapturingStderr(args: string[]): Promise<string> {
       }
       reject(new Error(describeFfmpegFailure(error, stderr)));
     });
+    if (onProgress) {
+      child.stdout?.on("data", (data: Buffer | string) => {
+        const seconds = parseProgressSeconds(data.toString());
+        if (seconds !== null) onProgress(seconds);
+      });
+    }
   });
 }
 

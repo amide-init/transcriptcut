@@ -6,6 +6,7 @@ import { errorResponse } from "@/lib/http";
 
 import { decodeOperations, decodeTranscript } from "@/lib/db/stored";
 import { cutsOf } from "@transcriptcut/shared/timeline/cuts";
+import { outputTime, toPlaybackSpeed } from "@transcriptcut/shared/timeline/speed";
 
 export const captionsRoute = new Hono();
 
@@ -31,7 +32,15 @@ captionsRoute.get("/:id/captions", async (c) => {
   const transcript = decodeTranscript(project.transcript);
   const cuts = cutsOf(decodeOperations(project.editOperations));
 
-  const cues = generateCaptions(transcript, cuts, project.duration);
+  // Timed to the exported file, which plays at the project's export speed.
+  const speed = toPlaybackSpeed(project.speed);
+  const at = (t: number) => outputTime(t, speed);
+  const cues = generateCaptions(transcript, cuts, project.duration).map((cue) => ({
+    ...cue,
+    start: at(cue.start),
+    end: at(cue.end),
+    words: cue.words.map((w) => ({ ...w, start: at(w.start), end: at(w.end) })),
+  }));
   const body = format === "vtt" ? toVtt(cues) : toSrt(cues);
   const filename = `${project.name.replace(/[^a-zA-Z0-9_-]/g, "_")}.${format}`;
 

@@ -1,10 +1,11 @@
+import { toPlaybackSpeed } from "@transcriptcut/shared/timeline/speed";
 import type { PlayableRange } from "@transcriptcut/shared/types/timeline";
 import type { VideoProperties } from "@transcriptcut/shared/types/video-properties";
 import type { LogoPosition } from "@transcriptcut/shared/video/logo";
 import { getFfmpegFilter } from "@/lib/ffmpeg/filters";
 import { buildPropertiesFilter } from "@/lib/ffmpeg/properties";
 import { assertValidFrame, layoutProgram, type RenderProgram } from "./layout";
-import { buildAudioEditChains } from "./audio";
+import { buildAudioEditChains, tempoFilter } from "./audio";
 import { buildVideoChains } from "./video";
 import { buildLogoChains, buildOverlayChains, buildReframeFilter, subtitlesFilter, type RenderOverlay } from "./overlays";
 
@@ -18,7 +19,7 @@ import { buildLogoChains, buildOverlayChains, buildReframeFilter, subtitlesFilte
 
 export type { RenderProgram } from "./layout";
 export type { RenderOverlay } from "./overlays";
-export { buildAudioOnlyRenderArgs, buildLoudnessAnalysisArgs } from "./audio";
+export { buildAudioEditArgs, buildAudioOnlyRenderArgs, buildLoudnessAnalysisArgs, type AudioSource } from "./audio";
 export { buildPadFilter } from "./video";
 
 /**
@@ -121,6 +122,13 @@ export function buildRenderArgs(args: {
    * B-roll with the footage).
    */
   broll?: { frame: { width: number; height: number }; overlays: RenderOverlay[] };
+  /**
+   * Export speed (shared/src/timeline/speed.ts). Applied last, to the
+   * finished frame, so captions, cards and B-roll -- all laid out on the
+   * 1x program -- speed up with the footage. The rendered audio (audioPath)
+   * must already be at this speed.
+   */
+  speed?: number;
 }): string[] {
   const {
     inputPath,
@@ -164,8 +172,9 @@ export function buildRenderArgs(args: {
   let audioOutLabel = "[outa]";
   if (!audioPath) {
     filterChains.push(...buildAudioEditChains(layout));
-    if (audioFilter) {
-      filterChains.push(`[outa]${audioFilter}[cleana]`);
+    const after = [tempoFilter(args.speed), audioFilter].filter(Boolean).join(",");
+    if (after) {
+      filterChains.push(`[outa]${after}[cleana]`);
       audioOutLabel = "[cleana]";
     }
   }
@@ -219,6 +228,13 @@ export function buildRenderArgs(args: {
     );
     filterChains.push(...built.chains);
     videoOutLabel = built.outLabel;
+  }
+
+  // Last: the export speed. fps= keeps the source's frame rate (dropping
+  // frames) rather than playing more frames per second.
+  if (tempoFilter(args.speed)) {
+    filterChains.push(`${videoOutLabel}setpts=PTS/${toPlaybackSpeed(args.speed)},fps=${frameRate}[sped]`);
+    videoOutLabel = "[sped]";
   }
 
   // The metadata file comes after the source, any B-roll and the logo, and

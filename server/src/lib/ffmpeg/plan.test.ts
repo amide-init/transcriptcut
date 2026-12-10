@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildAudioOnlyRenderArgs, buildLoudnessAnalysisArgs, buildRenderArgs } from "@/lib/ffmpeg/plan";
+import { buildAudioEditArgs, buildAudioOnlyRenderArgs, buildLoudnessAnalysisArgs, buildRenderArgs } from "@/lib/ffmpeg/plan";
 import { DEFAULT_VIDEO_PROPERTIES } from "@transcriptcut/shared/types/video-properties";
 
 const baseArgs = {
@@ -75,7 +75,12 @@ describe("buildRenderArgs: basic structure", () => {
     );
     expect(filterComplex).toContain("[v0]null[outv]");
     expect(filterComplex).not.toContain("xfade");
-    expect(filterComplex).toContain("[a0][a1]acrossfade=d=0.030[outa]");
+    // Audio splices the same run with concat, declicking the join: the first
+    // range stops where the video's does, fading out over half the overlap.
+    expect(filterComplex).toContain("[0:a]atrim=start=0.000:end=3.000,asetpts=PTS-STARTPTS,afade=t=out:st=2.985:d=0.015[a0]");
+    expect(filterComplex).toContain("[0:a]atrim=start=5.000:end=8.000,asetpts=PTS-STARTPTS,afade=t=in:st=0:d=0.015[a1]");
+    expect(filterComplex).toContain("[a0][a1]concat=n=2:v=0:a=1[ar0];[ar0]anull[outa]");
+    expect(filterComplex).not.toContain("acrossfade");
   });
 
   it("keeps one video chain however many cuts there are, grouping the expressions so ffmpeg can parse them", () => {
@@ -96,7 +101,7 @@ describe("buildRenderArgs: basic structure", () => {
     expect(select.match(/gte\(t,/g)).toHaveLength(200);
   });
 
-  it("chains acrossfade across more than one cut, and shifts each later range by every gap before it", () => {
+  it("splices every cut of a run in one concat, and shifts each later range by every gap before it", () => {
     const argv = buildRenderArgs({
       ...baseArgs,
       playableRanges: [
@@ -109,8 +114,9 @@ describe("buildRenderArgs: basic structure", () => {
     expect(filterComplex).toContain("select='((gte(t,0.000)*lt(t,3.000)+gte(t,5.000)*lt(t,8.000))+gte(t,10.000)*lt(t,13.000))'");
     // 10s lands at 10-2-2 = 6s: joins don't shorten the program.
     expect(filterComplex).toContain("setpts='(T-0.000-((gte(T,5.000)*2.000+gte(T,10.000)*2.000)))/TB'");
-    expect(filterComplex).toContain("[a0][a1]acrossfade=d=0.030[ax1]");
-    expect(filterComplex).toContain("[ax1][a2]acrossfade=d=0.030[outa]");
+    expect(filterComplex).toContain("[a0][a1][a2]concat=n=3:v=0:a=1[ar0]");
+    // The middle range is declicked at both ends.
+    expect(filterComplex).toContain("atrim=start=5.000:end=8.000,asetpts=PTS-STARTPTS,afade=t=in:st=0:d=0.015,afade=t=out:st=2.985:d=0.015[a1]");
   });
 
   it("clamps the join's overlap well below the default when a segment is very short", () => {
@@ -126,8 +132,9 @@ describe("buildRenderArgs: basic structure", () => {
     // default, so the overlap shrinks to 0.01 instead of overrunning it,
     // and the segment reads that 0.01 on past its end.
     expect(filterComplex).toContain("gte(t,0.000)*lt(t,0.020)");
-    expect(filterComplex).toContain("[0:a]atrim=start=0.000:end=0.030,");
-    expect(filterComplex).toContain("acrossfade=d=0.010[outa]");
+    // Spliced, it stops at its own end, fading out over half that overlap.
+    expect(filterComplex).toContain("[0:a]atrim=start=0.000:end=0.020,asetpts=PTS-STARTPTS,afade=t=out:st=0.015:d=0.005[a0]");
+    expect(filterComplex).toContain("afade=t=in:st=0:d=0.005[a1]");
   });
 
   it("does not add a second -i or overlay when no logo is set", () => {
@@ -251,7 +258,7 @@ describe("buildRenderArgs: audio cleanup", () => {
 });
 
 describe("buildLoudnessAnalysisArgs", () => {
-  it("measures the edited audio only, with the same crossfades as the export, writing nothing", () => {
+  it("measures the edited audio only, with the same joins as the export, writing nothing", () => {
     const playableRanges = [
       { start: 0, end: 3 },
       { start: 5, end: 8 },
@@ -263,12 +270,20 @@ describe("buildLoudnessAnalysisArgs", () => {
     });
     const filterComplex = argv[argv.indexOf("-filter_complex") + 1];
     expect(filterComplex).not.toContain("[0:v]");
-    expect(filterComplex).toContain("[a0][a1]acrossfade=d=0.030[outa]");
+    expect(filterComplex).toContain("[a0][a1]concat=n=2:v=0:a=1[ar0];[ar0]anull[outa]");
     expect(filterComplex).toContain("[outa]loudnorm=I=-16:print_format=json[analysis]");
     expect(argv.slice(-3)).toEqual(["-f", "null", "-"]);
 
     const exportComplex = buildRenderArgs({ ...baseArgs, playableRanges });
-    expect(exportComplex[exportComplex.indexOf("-filter_complex") + 1]).toContain("[a0][a1]acrossfade=d=0.030[outa]");
+    expect(exportComplex[exportComplex.indexOf("-filter_complex") + 1]).toContain("[a0][a1]concat=n=2:v=0:a=1[ar0];[ar0]anull[outa]");
+  });
+
+  it("reads an edit pass's file instead of cutting the source again", () => {
+    const argv = buildLoudnessAnalysisArgs({ editedAudioPath: "/data/job.edit.mka", analysisChain: "ebur128", speed: 1.25 });
+    expect(argv.slice(0, 2)).toEqual(["-i", "/data/job.edit.mka"]);
+    const g = argv[argv.indexOf("-filter_complex") + 1];
+    expect(g).toBe("[0:a]anull[outa];[outa]atempo=1.25,ebur128[analysis]");
+    expect(g).not.toContain("atrim");
   });
 
   it("rejects invalid ranges like the export does", () => {
@@ -434,9 +449,12 @@ describe("title cards", () => {
     expect(g).toContain(
       "anullsrc=r=48000:cl=stereo,atrim=duration=3.030,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[a0]"
     );
+    // The two stretches after the card are one run: spliced, then the run
+    // joins the card with the usual crossfade.
     expect(g).toContain(
-      "[0:a]atrim=start=0.000:end=10.030,asetpts=PTS-STARTPTS,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[a1]"
+      "[0:a]atrim=start=0.000:end=10.000,asetpts=PTS-STARTPTS,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,afade=t=out:st=9.985:d=0.015[a1]"
     );
+    expect(g).toContain("[a1][a2]concat=n=2:v=0:a=1[ar1];[a0][ar1]acrossfade=d=0.030[outa]");
   });
 
   it("grades only the footage, then burns card text in before captions", () => {
@@ -672,5 +690,96 @@ describe("B-roll", () => {
     expect(() =>
       buildRenderArgs({ ...baseArgs, broll: { frame, overlays: [{ ...video, mode: "zoom" as "full" }] } })
     ).toThrow(/mode/);
+  });
+});
+
+describe("export speed", () => {
+  const graph = (argv: string[]) => argv[argv.indexOf("-filter_complex") + 1];
+
+  it("leaves a 1x export untouched", () => {
+    expect(buildRenderArgs({ ...baseArgs, speed: 1 })).toEqual(buildRenderArgs(baseArgs));
+  });
+
+  it("speeds up the finished frame last, keeping the source frame rate", () => {
+    const argv = buildRenderArgs({
+      ...baseArgs,
+      speed: 1.5,
+      captionsPath: "/c.ass",
+      logoPath: "/logo.png",
+      logoPosition: "top-right",
+      videoWidth: 1920,
+      videoHeight: 1080,
+    });
+    const chains = graph(argv).split(";");
+    expect(chains.at(-1)).toMatch(/setpts=PTS\/1\.5,fps=30000\/1001\[sped\]$/);
+    expect(argv[argv.indexOf("-map") + 1]).toBe("[sped]");
+  });
+
+  it("time-stretches the audio before the cleanup chain", () => {
+    const argv = buildAudioOnlyRenderArgs({
+      inputPath: "/in.mp4",
+      outputPath: "/out.mp3",
+      playableRanges: [{ start: 0, end: 10 }],
+      audioFilter: "highpass=f=80",
+      format: "mp3",
+      speed: 1.25,
+    });
+    expect(graph(argv)).toContain("[outa]atempo=1.25,highpass=f=80[cleana]");
+  });
+
+  it("applies the speed when measuring loudness too", () => {
+    const argv = buildLoudnessAnalysisArgs({
+      inputPath: "/in.mp4",
+      playableRanges: [{ start: 0, end: 10 }],
+      analysisChain: "ebur128",
+      speed: 2,
+    });
+    expect(graph(argv)).toContain("[outa]atempo=2,ebur128[analysis]");
+  });
+
+  it("takes speeds in 0.05 steps, written without float noise", () => {
+    const argv = buildLoudnessAnalysisArgs({
+      inputPath: "/in.mp4",
+      playableRanges: [{ start: 0, end: 10 }],
+      analysisChain: "ebur128",
+      speed: 1.1000000000000003,
+    });
+    expect(graph(argv)).toContain("[outa]atempo=1.1,ebur128[analysis]");
+  });
+
+  it("refuses a speed that isn't offered", () => {
+    expect(() => buildRenderArgs({ ...baseArgs, speed: 1.33 })).toThrow(/Invalid speed/);
+    expect(() =>
+      buildAudioOnlyRenderArgs({ inputPath: "/in.mp4", outputPath: "/o.mp3", playableRanges: [{ start: 0, end: 1 }], speed: 0 })
+    ).toThrow(/Invalid speed/);
+  });
+});
+
+describe("audio edit pass", () => {
+  /** Total length of the atrim'd footage + card silence, minus crossfade overlaps: what the graph outputs. */
+  function outputLength(g: string): number {
+    let total = 0;
+    for (const m of g.matchAll(/atrim=start=([\d.]+):end=([\d.]+)/g)) total += Number(m[2]) - Number(m[1]);
+    for (const m of g.matchAll(/atrim=duration=([\d.]+)/g)) total += Number(m[1]);
+    for (const m of g.matchAll(/acrossfade=d=([\d.]+)/g)) total -= Number(m[1]);
+    return total;
+  }
+
+  it("cuts the program once to float PCM, with no cleanup or speed", () => {
+    const argv = buildAudioEditArgs({ inputPath: "/in.mp4", outputPath: "/job.edit.mka", playableRanges: [{ start: 0, end: 3 }, { start: 5, end: 8 }] });
+    const g = argv[argv.indexOf("-filter_complex") + 1];
+    expect(g).toContain("concat=n=2:v=0:a=1");
+    expect(g).not.toContain("atempo");
+    expect(argv.slice(-6)).toEqual(["[outa]", "-c:a", "pcm_f32le", "-f", "matroska", "/job.edit.mka"]);
+  });
+
+  it("keeps the program exactly as long as the edit, however many cuts", () => {
+    // 177 stretches like a long, heavily cut episode, some shorter than a join.
+    const playableRanges = Array.from({ length: 177 }, (_, i) => ({ start: i * 3, end: i * 3 + (i % 7 === 0 ? 0.02 : 2.5) }));
+    const edited = playableRanges.reduce((sum, r) => sum + (r.end - r.start), 0);
+    const g = buildAudioEditArgs({ inputPath: "/in.mp4", outputPath: "/e.mka", playableRanges }).join(" ");
+    expect(outputLength(g)).toBeCloseTo(edited, 2);
+    expect(g.match(/concat=n=177/g)).toHaveLength(1);
+    expect(g).not.toContain("acrossfade");
   });
 });

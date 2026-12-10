@@ -32,6 +32,9 @@ model Project {
   /// 0-100
   logoOpacity  Int    @default(100)
 
+  /// Export speed, one of 1 | 1.25 | 1.5 | 1.75 | 2 (shared/src/timeline/speed.ts).
+  speed Float @default(1)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -187,6 +190,12 @@ model RenderJob {
   status     String  @default("queued")
   outputPath String?
   error      String?
+  /// 0-1 across all of the render's ffmpeg passes (lib/jobs/render-progress.ts).
+  progress   Float   @default(0)
+  /// The pass running now: "loudness" | "audio" | "video".
+  stage      String?
+  /// When the job went from queued to processing; the time-left estimate counts from here.
+  startedAt  DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

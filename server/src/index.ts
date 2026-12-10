@@ -72,10 +72,12 @@ await applyPendingMigrations();
 // Jobs run in-process, so any still "queued"/"processing" at startup were
 // interrupted by a restart and will never finish -- mark them failed so the
 // client stops polling and a retry isn't blocked as "already running".
-await prisma.transcriptionJob.updateMany({
+const interrupted = {
   where: { status: { in: ["queued", "processing"] } },
   data: { status: "failed", error: "Interrupted by a server restart. Please try again." },
-});
+};
+await prisma.transcriptionJob.updateMany(interrupted);
+await prisma.renderJob.updateMany(interrupted);
 
 const port = Number(process.env.PORT ?? 3001);
 logger.info(`server listening on :${port}`);
