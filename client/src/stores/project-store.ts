@@ -9,7 +9,7 @@ import {
   type LogoPosition,
 } from "@/lib/video/logo";
 
-export type ProjectStatus = "empty" | "creating" | "uploading" | "transcribing" | "ready" | "error";
+export type ProjectStatus = "empty" | "creating" | "uploading" | "joining" | "transcribing" | "ready" | "error";
 
 type ProjectStore = {
   id: string | null;

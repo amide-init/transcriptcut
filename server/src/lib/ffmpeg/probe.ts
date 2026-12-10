@@ -111,3 +111,76 @@ export function probeDuration(inputPath: string): Promise<number> {
     });
   });
 }
+
+/** What joining several uploads needs to know about each (lib/ffmpeg/join.ts). */
+export type JoinPartInfo = {
+  duration: number;
+  video: { codec: string; profile: string; width: number; height: number; fps: string; pixFmt: string };
+  audio: { codec: string; sampleRate: number; channels: number } | null;
+};
+
+/** Codec, frame and audio layout of a video's first video and audio streams, plus its length. */
+export function probeJoinPart(inputPath: string): Promise<JoinPartInfo> {
+  const binary = process.env.FFPROBE_PATH || "ffprobe";
+  const args = [
+    "-v",
+    "error",
+    "-show_entries",
+    "format=duration:stream=codec_type,codec_name,profile,width,height,r_frame_rate,pix_fmt,sample_rate,channels",
+    "-of",
+    "json",
+    inputPath,
+  ];
+  return new Promise((resolve, reject) => {
+    execFile(/* turbopackIgnore: true */ binary, args, { maxBuffer: 1024 * 1024 * 10 }, (error, stdout, stderr) => {
+      if (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+          reject(new FfprobeNotFoundError());
+          return;
+        }
+        const tail = stderr.trim().split("\n").slice(-20).join("\n");
+        reject(new Error(`ffprobe exited with an error:\n${tail}`));
+        return;
+      }
+      try {
+        resolve(parseJoinPart(JSON.parse(stdout)));
+      } catch (err) {
+        reject(err instanceof Error ? err : new Error(`Could not read ${inputPath}.`));
+      }
+    });
+  });
+}
+
+type ProbeStream = {
+  codec_type?: string;
+  codec_name?: string;
+  profile?: string;
+  width?: number;
+  height?: number;
+  r_frame_rate?: string;
+  pix_fmt?: string;
+  sample_rate?: string;
+  channels?: number;
+};
+
+export function parseJoinPart(parsed: { streams?: ProbeStream[]; format?: { duration?: string } }): JoinPartInfo {
+  const video = parsed.streams?.find((s) => s.codec_type === "video");
+  if (!video?.width || !video?.height) throw new Error("This file has no video stream.");
+  const duration = Number(parsed.format?.duration);
+  if (!Number.isFinite(duration) || duration <= 0) throw new Error("Could not read this video's length.");
+  const audio = parsed.streams?.find((s) => s.codec_type === "audio");
+  return {
+    duration,
+    video: {
+      codec: video.codec_name ?? "",
+      profile: video.profile ?? "",
+      width: video.width,
+      height: video.height,
+      fps: normalizeFrameRate(video.r_frame_rate),
+      pixFmt: video.pix_fmt ?? "",
+    },
+    audio: audio
+      ? { codec: audio.codec_name ?? "", sampleRate: Number(audio.sample_rate) || 0, channels: audio.channels ?? 0 }
+      : null,
+  };
+}

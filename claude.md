@@ -1014,6 +1014,9 @@ GET    /api/projects
 GET    /api/projects/:id
 
 POST   /api/projects/:id/upload
+POST   /api/projects/:id/upload/parts        (one of several videos for a new project; stored as a "part")
+POST   /api/projects/:id/upload/join         ({partIds} in play order; 202 + jobId, joins them into the original)
+GET    /api/projects/:id/upload/join/:jobId
 POST   /api/projects/:id/transcribe          (202 + jobId; runs in the background)
 GET    /api/projects/:id/transcribe/:jobId   (status + chunk progress)
 
