@@ -5,6 +5,7 @@ import { NewProjectRoute } from "@/routes/NewProjectRoute";
 import { EditorRoute } from "@/routes/EditorRoute";
 import { SetupRoute } from "@/routes/SetupRoute";
 import { NotFoundRoute } from "@/routes/NotFoundRoute";
+import { api } from "@/lib/api";
 
 /** Redirects to /setup until an OpenAI API key is configured (checked once on mount). */
 function RequireApiKey({ children }: { children: React.ReactNode }) {
@@ -12,9 +13,9 @@ function RequireApiKey({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/settings")
-      .then((res) => res.json())
-      .then((data: { success: true; hasApiKey: boolean }) => {
+    api
+      .get<{ hasApiKey: boolean }>("/api/settings")
+      .then((data) => {
         if (!cancelled) setHasApiKey(data.hasApiKey);
       })
       .catch(() => {

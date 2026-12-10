@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { saveProject } from "@/lib/api";
 import { DEFAULT_CAPTION_STYLE, normalizeCaptionStyle, type CaptionStyle } from "@transcriptcut/shared/captions/style";
 
 type CaptionStyleStore = {
@@ -30,22 +31,14 @@ export const useCaptionStyleStore = create<CaptionStyleStore>((set, get) => ({
     set({ style });
     const { projectId } = get();
     if (!projectId) return;
-    fetch(`/api/projects/${projectId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ captionStyle: style }),
-    }).catch((err) => console.error("Failed to persist caption style:", err));
+    saveProject(projectId, { captionStyle: style }, "caption style");
   },
 
   setBurnInCaptions: (burnInCaptions) => {
     set({ burnInCaptions });
     const { projectId } = get();
     if (!projectId) return;
-    fetch(`/api/projects/${projectId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ burnInCaptions }),
-    }).catch((err) => console.error("Failed to persist burn-in-captions flag:", err));
+    saveProject(projectId, { burnInCaptions }, "burn-in-captions flag");
   },
 
   hydrate: (projectId, burnInCaptions, style) =>

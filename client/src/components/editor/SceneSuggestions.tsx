@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { BookOpenText, Clapperboard, Sparkles } from "lucide-react";
 import { useProjectStore } from "@/stores/project-store";
 import { usePlayerStore } from "@/stores/player-store";
@@ -11,9 +11,10 @@ import { operationsForSuggestions, suggestionsFromChapters, type SceneSuggestion
 import { formatTimecode } from "@/lib/timeline/format";
 import { Button } from "@/components/ui/button";
 import type { ResolvedChapter } from "@transcriptcut/shared/types/publishing";
+import { api, errorMessage, isAbort, type JobStatus } from "@/lib/api";
+import { useJobPolling } from "@/lib/useJobPolling";
 
-type ApiError = { success: false; error: { message: string } };
-type ShotJob = { id: string; status: "queued" | "processing" | "completed" | "failed"; shots: number[] | null; error: string | null };
+type ShotJob = { id: string; status: JobStatus; shots: number[] | null; error: string | null };
 
 const POLL_MS = 1500;
 
@@ -34,90 +35,80 @@ export function SceneSuggestions() {
   const [busy, setBusy] = useState<"suggest" | "chapters" | "shots" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [withCards, setWithCards] = useState(true);
-  const pollRef = useRef<number | null>(null);
+  const pollJob = useJobPolling({ intervalMs: POLL_MS });
 
-  const pollShots = useCallback(
-    (jobId: string) => {
-      if (!projectId) return;
+  const followShots = useCallback(
+    async (jobId: string) => {
       setBusy("shots");
-      const tick = async () => {
-        const res = await fetch(`/api/projects/${projectId}/scenes/shots/${jobId}`);
-        const data: { success: true; job: ShotJob } | ApiError = await res.json();
-        if (!data.success) {
-          setBusy(null);
-          setError(data.error.message);
-          return;
-        }
-        if (data.job.status === "completed") {
-          setShots(data.job.shots ?? []);
-          setBusy(null);
-        } else if (data.job.status === "failed") {
-          setError(data.job.error ?? "Shot detection failed.");
-          setBusy(null);
-        } else {
-          pollRef.current = window.setTimeout(tick, POLL_MS);
-        }
-      };
-      void tick();
+      try {
+        const job = await pollJob<ShotJob>(`/api/projects/${projectId}/scenes/shots/${jobId}`);
+        if (job.status === "completed") setShots(job.shots ?? []);
+        else setError(job.error ?? "Shot detection failed.");
+        setBusy(null);
+      } catch (err) {
+        if (isAbort(err)) return;
+        setError(errorMessage(err, "Shot detection stopped responding. Try again."));
+        setBusy(null);
+      }
     },
-    [projectId, setShots]
+    [projectId, pollJob, setShots]
   );
 
   // Pick up the last detection (or one still running) when the panel opens.
   useEffect(() => {
     if (!projectId) return;
     let cancelled = false;
-    void (async () => {
-      const res = await fetch(`/api/projects/${projectId}/scenes/shots`);
-      const data: { success: true; job: ShotJob | null } | ApiError = await res.json();
-      if (cancelled || !data.success || !data.job) return;
-      if (data.job.status === "completed") setShots(data.job.shots ?? []);
-      else if (data.job.status === "queued" || data.job.status === "processing") pollShots(data.job.id);
-    })();
+    api
+      .get<{ job: ShotJob | null }>(`/api/projects/${projectId}/scenes/shots`)
+      .then(({ job }) => {
+        if (cancelled || !job) return;
+        if (job.status === "completed") setShots(job.shots ?? []);
+        else if (job.status === "queued" || job.status === "processing") void followShots(job.id);
+      })
+      .catch(() => {});
     return () => {
       cancelled = true;
-      if (pollRef.current !== null) window.clearTimeout(pollRef.current);
     };
-  }, [projectId, pollShots, setShots]);
+  }, [projectId, followShots, setShots]);
+
+  /** Runs one panel action, showing its error (the server's, or `fallback` if it didn't answer). */
+  const run = async (kind: "suggest" | "chapters", fallback: string, action: () => Promise<void>) => {
+    if (!projectId) return;
+    setBusy(kind);
+    setError(null);
+    try {
+      await action();
+    } catch (err) {
+      setError(errorMessage(err, fallback));
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const detectShots = async () => {
     if (!projectId) return;
     setError(null);
-    const res = await fetch(`/api/projects/${projectId}/scenes/shots`, { method: "POST" });
-    const data: { success: true; jobId: string } | ApiError = await res.json();
-    if (data.success) pollShots(data.jobId);
-    else setError(data.error.message);
-  };
-
-  const suggest = async () => {
-    if (!projectId) return;
-    setBusy("suggest");
-    setError(null);
     try {
-      const res = await fetch(`/api/projects/${projectId}/scenes/suggest`, { method: "POST" });
-      const data: { success: true; suggestions: SceneSuggestion[] } | ApiError = await res.json();
-      if (!data.success) setError(data.error.message);
-      else if (data.suggestions.length === 0) setError("No clear topic changes were found.");
-      else setSuggestions(data.suggestions, "ai");
-    } finally {
-      setBusy(null);
+      const { jobId } = await api.post<{ jobId: string }>(`/api/projects/${projectId}/scenes/shots`);
+      void followShots(jobId);
+    } catch (err) {
+      setError(errorMessage(err, "Could not start shot detection. Try again."));
     }
   };
 
-  const fromChapters = async () => {
-    if (!projectId) return;
-    setBusy("chapters");
-    setError(null);
-    try {
-      const res = await fetch(`/api/projects/${projectId}/publishing`);
-      const data: { success: true; chapters: ResolvedChapter[] } | ApiError = await res.json();
-      if (!data.success) setError(data.error.message);
-      else if (data.chapters.length < 2) setError("Generate chapters in the Publish panel first.");
-      else setSuggestions(suggestionsFromChapters(data.chapters, transcript?.segments.flatMap((s) => s.words) ?? []), "manual");
-    } finally {
-      setBusy(null);
-    }
-  };
+  const suggest = () =>
+    run("suggest", "Could not reach the server. Try again.", async () => {
+      const { suggestions } = await api.post<{ suggestions: SceneSuggestion[] }>(`/api/projects/${projectId}/scenes/suggest`);
+      if (suggestions.length === 0) setError("No clear topic changes were found.");
+      else setSuggestions(suggestions, "ai");
+    });
+
+  const fromChapters = () =>
+    run("chapters", "Could not reach the server. Try again.", async () => {
+      const { chapters } = await api.get<{ chapters: ResolvedChapter[] }>(`/api/projects/${projectId}/publishing`);
+      if (chapters.length < 2) setError("Generate chapters in the Publish panel first.");
+      else setSuggestions(suggestionsFromChapters(chapters, transcript?.segments.flatMap((s) => s.words) ?? []), "manual");
+    });
 
   const apply = () => {
     const kept = (suggestions ?? []).filter((s) => s.keep && s.title.trim());

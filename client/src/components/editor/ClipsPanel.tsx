@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Download, Play, Sparkles, X } from "lucide-react";
 import { useProjectStore } from "@/stores/project-store";
 import { usePlayerStore } from "@/stores/player-store";
@@ -8,6 +8,8 @@ import { useTranscriptStore } from "@/stores/transcript-store";
 import { useClipStore } from "@/stores/clip-store";
 import { Button } from "@/components/ui/button";
 import { CLIP_ASPECTS, CLIP_MAX_SECONDS, CLIP_MIN_SECONDS, type Clip } from "@transcriptcut/shared/types/clips";
+import { api, errorMessage, isAbort, type JobStatus } from "@/lib/api";
+import { useJobPolling } from "@/lib/useJobPolling";
 
 type ClipsResponse = { success: true; clips: Clip[] } | { success: false; error: { message: string } };
 type RenderState =
@@ -15,7 +17,7 @@ type RenderState =
   | { status: "done"; downloadUrl: string }
   | { status: "failed"; message: string };
 
-const POLL_INTERVAL_MS = 2000;
+type RenderJob = { status: JobStatus; error: string | null; downloadUrl: string | null };
 
 function formatTime(seconds: number): string {
   const total = Math.max(0, Math.floor(seconds));
@@ -169,15 +171,10 @@ export function ClipsPanel() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [renders, setRenders] = useState<Record<string, RenderState>>({});
-  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  // Each clip renders on its own, so their polls run side by side.
+  const pollJob = useJobPolling({ concurrent: true });
 
-  useEffect(() => {
-    const pending = timers.current;
-    return () => {
-      pending.forEach(clearTimeout);
-      setFocused(null);
-    };
-  }, [setFocused]);
+  useEffect(() => () => setFocused(null), [setFocused]);
 
   const call = useCallback(
     async (path: string, method: string, body?: unknown) => {
@@ -236,46 +233,20 @@ export function ClipsPanel() {
     seek(clip.sourceStart);
   };
 
-  const pollRender = (clipId: string, jobId: string) => {
-    const timer = setTimeout(async () => {
-      try {
-        const res = await fetch(`/api/projects/${projectId}/render/${jobId}`);
-        const data:
-          | { success: true; job: { status: string; error: string | null; downloadUrl: string | null } }
-          | { success: false; error: { message: string } } = await res.json();
-        if (!data.success) {
-          setRenders((r) => ({ ...r, [clipId]: { status: "failed", message: data.error.message } }));
-        } else if (data.job.status === "completed" && data.job.downloadUrl) {
-          setRenders((r) => ({ ...r, [clipId]: { status: "done", downloadUrl: data.job.downloadUrl! } }));
-        } else if (data.job.status === "failed") {
-          setRenders((r) => ({ ...r, [clipId]: { status: "failed", message: data.job.error ?? "Render failed." } }));
-        } else {
-          pollRender(clipId, jobId);
-        }
-      } catch {
-        pollRender(clipId, jobId);
-      }
-    }, POLL_INTERVAL_MS);
-    timers.current.push(timer);
-  };
-
   const renderClip = async (clip: Clip) => {
+    const fail = (message: string) => setRenders((r) => ({ ...r, [clip.id]: { status: "failed", message } }));
     try {
-      const res = await fetch(`/api/projects/${projectId}/render`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ clipId: clip.id }),
-      });
-      const data: { success: true; jobId: string } | { success: false; error: { message: string } } =
-        await res.json();
-      if (!data.success) {
-        setRenders((r) => ({ ...r, [clip.id]: { status: "failed", message: data.error.message } }));
-        return;
+      const { jobId } = await api.post<{ jobId: string }>(`/api/projects/${projectId}/render`, { clipId: clip.id });
+      setRenders((r) => ({ ...r, [clip.id]: { status: "rendering", jobId } }));
+      const job = await pollJob<RenderJob>(`/api/projects/${projectId}/render/${jobId}`);
+      if (job.status === "completed" && job.downloadUrl) {
+        const downloadUrl = job.downloadUrl;
+        setRenders((r) => ({ ...r, [clip.id]: { status: "done", downloadUrl } }));
+      } else {
+        fail(job.error ?? "Render failed.");
       }
-      setRenders((r) => ({ ...r, [clip.id]: { status: "rendering", jobId: data.jobId } }));
-      pollRender(clip.id, data.jobId);
-    } catch {
-      setRenders((r) => ({ ...r, [clip.id]: { status: "failed", message: "Could not start the render." } }));
+    } catch (err) {
+      if (!isAbort(err)) fail(errorMessage(err, "Could not start the render."));
     }
   };
 

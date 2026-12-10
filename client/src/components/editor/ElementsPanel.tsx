@@ -5,6 +5,7 @@ import { Trash2 } from "lucide-react";
 import { useProjectStore } from "@/stores/project-store";
 import { LOGO_POSITIONS, type LogoPosition } from "@/lib/video/logo";
 import { Button } from "@/components/ui/button";
+import { api, errorMessage } from "@/lib/api";
 
 const POSITION_LABELS: Record<LogoPosition, string> = {
   "top-left": "Top Left",
@@ -36,17 +37,11 @@ export function ElementsPanel() {
     try {
       const formData = new FormData();
       formData.append("file", file);
-      const res = await fetch(`/api/projects/${projectId}/logo`, { method: "POST", body: formData });
-      const data: { success: true; logoUrl: string } | { success: false; error: { message: string } } =
-        await res.json();
-      if (!data.success) {
-        setError(data.error.message);
-        return;
-      }
+      const data = await api.post<{ logoUrl: string }>(`/api/projects/${projectId}/logo`, formData);
       // Bust any cached image at the same URL from a previous upload.
       setLogoUrl(`${data.logoUrl}?t=${Date.now()}`);
-    } catch {
-      setError("Could not upload the logo. Try again.");
+    } catch (err) {
+      setError(errorMessage(err, "Could not upload the logo. Try again."));
     } finally {
       setBusy(false);
     }
@@ -57,15 +52,10 @@ export function ElementsPanel() {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(`/api/projects/${projectId}/logo`, { method: "DELETE" });
-      const data: { success: true } | { success: false; error: { message: string } } = await res.json();
-      if (!data.success) {
-        setError(data.error.message);
-        return;
-      }
+      await api.del(`/api/projects/${projectId}/logo`);
       setLogoUrl(null);
-    } catch {
-      setError("Could not remove the logo. Try again.");
+    } catch (err) {
+      setError(errorMessage(err, "Could not remove the logo. Try again."));
     } finally {
       setBusy(false);
     }

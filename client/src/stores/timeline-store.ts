@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { api } from "@/lib/api";
 import type { CutOperation, EditOperation, SplitOperation } from "@transcriptcut/shared/types/edit-operation";
 import { cutsOf } from "@transcriptcut/shared/timeline/cuts";
 
@@ -45,18 +46,12 @@ type TimelineStore = {
 
 function persistOperation(projectId: string | null, op: EditOperation) {
   if (!projectId) return;
-  fetch(`/api/projects/${projectId}/operations`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(op),
-  }).catch((err) => console.error("Failed to persist operation:", err));
+  api.post(`/api/projects/${projectId}/operations`, op).catch((err) => console.error("Failed to save an edit:", err));
 }
 
 function deleteOperation(projectId: string | null, operationId: string) {
   if (!projectId) return;
-  fetch(`/api/projects/${projectId}/operations/${operationId}`, { method: "DELETE" }).catch((err) =>
-    console.error("Failed to delete operation:", err)
-  );
+  api.del(`/api/projects/${projectId}/operations/${operationId}`).catch((err) => console.error("Failed to delete an edit:", err));
 }
 
 function makeCut(start: number, end: number, reason?: string): CutOperation {

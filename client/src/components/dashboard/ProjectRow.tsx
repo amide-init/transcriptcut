@@ -15,6 +15,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import type { Project } from "@transcriptcut/shared/types/project";
+import { api } from "@/lib/api";
 
 function formatDuration(seconds: number | null): string | null {
   if (seconds === null) return null;
@@ -99,11 +100,7 @@ export function ProjectRow({
     }
     onRenamed(project.id, name);
     try {
-      await fetch(`/api/projects/${project.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name }),
-      });
+      await api.patch(`/api/projects/${project.id}`, { name });
     } catch (err) {
       console.error("Failed to rename project:", err);
     }
@@ -112,7 +109,7 @@ export function ProjectRow({
   const handleDelete = async () => {
     setDeleting(true);
     try {
-      await fetch(`/api/projects/${project.id}`, { method: "DELETE" });
+      await api.del(`/api/projects/${project.id}`);
       onDeleted(project.id);
     } catch (err) {
       console.error("Failed to delete project:", err);

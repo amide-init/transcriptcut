@@ -17,6 +17,7 @@ import { gapBefore, sceneColor, type Scene } from "@/lib/timeline/scenes";
 import { useScenes } from "@/lib/timeline/useScenes";
 import { formatTimecode } from "@/lib/timeline/format";
 import type { TranscriptSegment } from "@transcriptcut/shared/types/transcript";
+import { api } from "@/lib/api";
 
 export function TranscriptPanel() {
   const [searchOpen, setSearchOpen] = useState(false);
@@ -111,11 +112,9 @@ export function TranscriptPanel() {
   const handleSpeakerChange = (segmentId: string, speaker: string | null) => {
     setSegmentSpeaker(segmentId, speaker);
     if (!projectId) return;
-    fetch(`/api/projects/${projectId}/transcript`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ segmentId, speaker }),
-    }).catch((err) => console.error("Failed to persist speaker:", err));
+    api
+      .patch(`/api/projects/${projectId}/transcript`, { segmentId, speaker })
+      .catch((err) => console.error("Failed to save speaker:", err));
   };
 
   return (

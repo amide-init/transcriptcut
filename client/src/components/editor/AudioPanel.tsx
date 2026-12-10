@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Sparkles } from "lucide-react";
 import { useProjectStore } from "@/stores/project-store";
 import { usePlayerStore } from "@/stores/player-store";
 import { Button } from "@/components/ui/button";
+import { api, errorMessage, isAbort, type JobStatus } from "@/lib/api";
+import { useJobPolling } from "@/lib/useJobPolling";
 import {
   DEFAULT_AUDIO_SETTINGS,
   PODCAST_AUDIO_PRESET,
@@ -31,16 +33,7 @@ type PreviewState =
   | { status: "ready"; before: string; after: string }
   | { status: "failed"; message: string };
 
-type PreviewJobResponse =
-  | {
-      success: true;
-      job: {
-        status: "queued" | "processing" | "completed" | "failed";
-        error: string | null;
-        previewUrls: { before: string; after: string } | null;
-      };
-    }
-  | { success: false; error: { message: string } };
+type PreviewJob = { status: JobStatus; error: string | null; previewUrls: { before: string; after: string } | null };
 
 const POLL_INTERVAL_MS = 1000;
 
@@ -92,13 +85,7 @@ export function AudioPanel() {
   const setSettings = useProjectStore((s) => s.setAudioSettings);
   const currentTime = usePlayerStore((s) => s.currentTime);
   const [preview, setPreview] = useState<PreviewState>({ status: "idle" });
-  const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (pollRef.current) clearTimeout(pollRef.current);
-    };
-  }, []);
+  const pollJob = useJobPolling({ intervalMs: POLL_INTERVAL_MS });
 
   const update = (patch: Partial<AudioSettings>) => {
     setSettings({ ...settings, ...patch });
@@ -106,47 +93,19 @@ export function AudioPanel() {
     setPreview({ status: "idle" });
   };
 
-  const pollPreview = (jobId: string) => {
-    pollRef.current = setTimeout(async () => {
-      try {
-        const res = await fetch(`/api/projects/${projectId}/render/${jobId}`);
-        const data: PreviewJobResponse = await res.json();
-        if (!data.success) {
-          setPreview({ status: "failed", message: data.error.message });
-          return;
-        }
-        if (data.job.status === "completed" && data.job.previewUrls) {
-          setPreview({ status: "ready", ...data.job.previewUrls });
-        } else if (data.job.status === "failed") {
-          setPreview({ status: "failed", message: data.job.error ?? "Preview failed." });
-        } else {
-          pollPreview(jobId);
-        }
-      } catch {
-        pollPreview(jobId); // transient network hiccup -- keep polling
-      }
-    }, POLL_INTERVAL_MS);
-  };
-
   const startPreview = async () => {
     if (!projectId) return;
-    if (pollRef.current) clearTimeout(pollRef.current);
     setPreview({ status: "rendering" });
     try {
-      const res = await fetch(`/api/projects/${projectId}/render/audio-preview`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ start: currentTime, audioSettings: settings }),
+      const { jobId } = await api.post<{ jobId: string }>(`/api/projects/${projectId}/render/audio-preview`, {
+        start: currentTime,
+        audioSettings: settings,
       });
-      const data: { success: true; jobId: string } | { success: false; error: { message: string } } =
-        await res.json();
-      if (!data.success) {
-        setPreview({ status: "failed", message: data.error.message });
-        return;
-      }
-      pollPreview(data.jobId);
-    } catch {
-      setPreview({ status: "failed", message: "Could not start the preview. Try again." });
+      const job = await pollJob<PreviewJob>(`/api/projects/${projectId}/render/${jobId}`);
+      if (job.status === "completed" && job.previewUrls) setPreview({ status: "ready", ...job.previewUrls });
+      else setPreview({ status: "failed", message: job.error ?? "Preview failed." });
+    } catch (err) {
+      if (!isAbort(err)) setPreview({ status: "failed", message: errorMessage(err, "Could not start the preview. Try again.") });
     }
   };
 
