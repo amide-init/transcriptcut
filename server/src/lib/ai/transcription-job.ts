@@ -1,6 +1,6 @@
 import { mkdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
-import { logger } from "@/lib/logger";
+import { trackAnalysisJob } from "@/lib/jobs/tracked-job";
 import { prisma } from "@/lib/db/client";
 import { resolveInDataDir, statAsset } from "@/lib/storage/local";
 import { runFfmpeg, runFfmpegCapturingStderr } from "@/lib/ffmpeg/run";
@@ -81,46 +81,36 @@ export async function planSpeechChunks(audioPath: string, duration: number): Pro
 export async function runTranscriptionJob(jobId: string): Promise<void> {
   const chunkPaths: string[] = [];
   try {
-    const job = await prisma.transcriptionJob.update({ where: { id: jobId }, data: { status: "processing" } });
-    const projectId = job.projectId;
+    await trackAnalysisJob("Transcription", jobId, async (job) => {
+      const projectId = job.projectId;
 
-    const { audioPath, audioDir, duration } = await extractSpeechAudio(projectId);
-    const chunks = await planSpeechChunks(audioPath, duration);
-    await prisma.transcriptionJob.update({ where: { id: jobId }, data: { totalChunks: chunks.length } });
+      const { audioPath, audioDir, duration } = await extractSpeechAudio(projectId);
+      const chunks = await planSpeechChunks(audioPath, duration);
+      await prisma.transcriptionJob.update({ where: { id: jobId }, data: { totalChunks: chunks.length } });
 
-    const parts = await mapWithConcurrency(chunks, CHUNK_CONCURRENCY, async (chunk: AudioChunk) => {
-      const chunkRelativePath = path.posix.join(audioDir, `chunk-${jobId}-${chunk.index}.mp3`);
-      const chunkPath = resolveInDataDir(chunkRelativePath);
-      chunkPaths.push(chunkPath);
+      const parts = await mapWithConcurrency(chunks, CHUNK_CONCURRENCY, async (chunk: AudioChunk) => {
+        const chunkRelativePath = path.posix.join(audioDir, `chunk-${jobId}-${chunk.index}.mp3`);
+        const chunkPath = resolveInDataDir(chunkRelativePath);
+        chunkPaths.push(chunkPath);
 
-      await runFfmpeg(buildAudioChunkArgs(audioPath, chunkPath, chunk.start, chunk.end - chunk.start));
-      const bytes = await readFile(chunkPath);
-      const transcript: Transcript = await transcribeFile(
-        new File([new Uint8Array(bytes)], path.basename(chunkPath), { type: "audio/mpeg" })
-      );
-      await rm(chunkPath, { force: true });
+        await runFfmpeg(buildAudioChunkArgs(audioPath, chunkPath, chunk.start, chunk.end - chunk.start));
+        const bytes = await readFile(chunkPath);
+        const transcript: Transcript = await transcribeFile(
+          new File([new Uint8Array(bytes)], path.basename(chunkPath), { type: "audio/mpeg" })
+        );
+        await rm(chunkPath, { force: true });
 
-      await prisma.transcriptionJob.update({ where: { id: jobId }, data: { completedChunks: { increment: 1 } } });
-      return { offset: chunk.start, transcript };
-    });
+        await prisma.transcriptionJob.update({ where: { id: jobId }, data: { completedChunks: { increment: 1 } } });
+        return { offset: chunk.start, transcript };
+      });
 
-    const merged = mergeChunkTranscripts(parts);
-    const segmentsJson = JSON.stringify(merged.segments);
-    await prisma.transcript.upsert({
-      where: { projectId },
-      create: { projectId, segmentsJson },
-      update: { segmentsJson },
-    });
-
-    await prisma.transcriptionJob.update({ where: { id: jobId }, data: { status: "completed", error: null } });
-  } catch (err) {
-    logger.error(`Transcription job ${jobId} failed:`, err);
-    await prisma.transcriptionJob.update({
-      where: { id: jobId },
-      data: {
-        status: "failed",
-        error: err instanceof Error ? err.message : "Transcription failed for an unknown reason.",
-      },
+      const merged = mergeChunkTranscripts(parts);
+      const segmentsJson = JSON.stringify(merged.segments);
+      await prisma.transcript.upsert({
+        where: { projectId },
+        create: { projectId, segmentsJson },
+        update: { segmentsJson },
+      });
     });
   } finally {
     await Promise.all(chunkPaths.map((p) => rm(p, { force: true })));

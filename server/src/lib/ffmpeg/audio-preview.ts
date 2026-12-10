@@ -1,6 +1,6 @@
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
-import { logger } from "@/lib/logger";
+import { trackRenderJob } from "@/lib/jobs/tracked-job";
 import { prisma } from "@/lib/db/client";
 import { resolveInDataDir } from "@/lib/storage/local";
 import { computePlayableRanges, cutsOf } from "@transcriptcut/shared/timeline/cuts";
@@ -9,6 +9,7 @@ import { buildAudioFilterChain } from "@/lib/ffmpeg/audio-filters";
 import { runFfmpeg } from "@/lib/ffmpeg/run";
 import { resolveLoudnessGain } from "@/lib/ffmpeg/render-job";
 import type { AudioSettings } from "@transcriptcut/shared/types/audio-settings";
+
 import { previewWindow } from "@/lib/timeline/preview-window";
 import { decodeOperations } from "@/lib/db/stored";
 
@@ -44,9 +45,8 @@ export async function deleteAudioPreviewFiles(projectId: string, jobId: string):
  * Runs fire-and-forget from the route, tracked on its RenderJob row
  * (kind "audio-preview"), like a normal export.
  */
-export async function runAudioPreviewJob(jobId: string, start: number, settings: AudioSettings): Promise<void> {
-  try {
-    const job = await prisma.renderJob.update({ where: { id: jobId }, data: { status: "processing" } });
+export function runAudioPreviewJob(jobId: string, start: number, settings: AudioSettings): Promise<void> {
+  return trackRenderJob("Audio preview", jobId, async (job) => {
     const project = await prisma.project.findUnique({
       where: { id: job.projectId },
       include: { assets: true, editOperations: true },
@@ -77,15 +77,6 @@ export async function runAudioPreviewJob(jobId: string, start: number, settings:
       })
     );
 
-    await prisma.renderJob.update({
-      where: { id: jobId },
-      data: { status: "completed", outputPath: paths.after, error: null },
-    });
-  } catch (err) {
-    logger.error(`Audio preview ${jobId} failed:`, err);
-    await prisma.renderJob.update({
-      where: { id: jobId },
-      data: { status: "failed", error: err instanceof Error ? err.message : "Preview failed for an unknown reason." },
-    });
-  }
+    return { outputPath: paths.after };
+  });
 }
