@@ -5,8 +5,11 @@ import { createProjectSchema, updateProjectSchema } from "@/lib/validation/proje
 import { errorResponse } from "@/lib/http";
 import type { Project } from "@transcriptcut/shared/types/project";
 import type { Transcript } from "@transcriptcut/shared/types/transcript";
-import type { EditOperation } from "@transcriptcut/shared/types/edit-operation";
+
 import { normalizeCaptionStyle } from "@transcriptcut/shared/captions/style";
+import { decodeJson, decodeOperations, decodeTranscript } from "@/lib/db/stored";
+import type { AudioSettings } from "@transcriptcut/shared/types/audio-settings";
+import type { VideoProperties } from "@transcriptcut/shared/types/video-properties";
 
 export const projectsRoute = new Hono();
 
@@ -74,13 +77,9 @@ projectsRoute.get("/:id", async (c) => {
     return errorResponse(c, "NOT_FOUND", "Project not found.", 404);
   }
 
-  const transcript: Transcript | null = project.transcript
-    ? { id: project.transcript.id, segments: JSON.parse(project.transcript.segmentsJson) }
-    : null;
+  const transcript: Transcript | null = project.transcript ? decodeTranscript(project.transcript) : null;
 
-  const operations: EditOperation[] = project.editOperations.map(
-    (op) => JSON.parse(op.dataJson) as EditOperation
-  );
+  const operations = decodeOperations(project.editOperations);
 
   const originalAsset = project.assets.find((a) => a.kind === "original") ?? null;
   const logoAsset = project.assets.find((a) => a.kind === "logo") ?? null;
@@ -97,8 +96,8 @@ projectsRoute.get("/:id", async (c) => {
       burnInCaptions: project.burnInCaptions,
       // Saved before newer options existed? Fill them in (normalizeCaptionStyle).
       captionStyle: project.captionStyleJson ? normalizeCaptionStyle(JSON.parse(project.captionStyleJson)) : null,
-      properties: project.propertiesJson ? JSON.parse(project.propertiesJson) : null,
-      audioSettings: project.audioSettingsJson ? JSON.parse(project.audioSettingsJson) : null,
+      properties: decodeJson<VideoProperties>(project.propertiesJson),
+      audioSettings: decodeJson<AudioSettings>(project.audioSettingsJson),
       logoPosition: project.logoPosition,
       logoPaddingX: project.logoPaddingX,
       logoPaddingY: project.logoPaddingY,

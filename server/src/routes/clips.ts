@@ -8,8 +8,10 @@ import { highlightsFromPicks } from "@/lib/clips/clips";
 import { findHighlightPicks } from "@/lib/ai/highlights";
 import { createClipSchema, updateClipSchema } from "@/lib/validation/clips";
 import type { Clip, ClipAspect } from "@transcriptcut/shared/types/clips";
-import type { CutOperation, EditOperation } from "@transcriptcut/shared/types/edit-operation";
+
 import type { Transcript } from "@transcriptcut/shared/types/transcript";
+import { decodeOperations, decodeTranscript } from "@/lib/db/stored";
+import { cutsOf } from "@transcriptcut/shared/timeline/cuts";
 
 export const clipsRoute = new Hono();
 
@@ -60,10 +62,8 @@ clipsRoute.post("/:id/clips/highlights", async (c) => {
     return errorResponse(c, "NO_DURATION", "This project's video duration isn't known yet.", 400);
   }
 
-  const transcript: Transcript = { id: project.transcript.id, segments: JSON.parse(project.transcript.segmentsJson) };
-  const cuts = project.editOperations
-    .map((op) => JSON.parse(op.dataJson) as EditOperation)
-    .filter((op): op is CutOperation => op.type === "cut");
+  const transcript: Transcript = decodeTranscript(project.transcript);
+  const cuts = cutsOf(decodeOperations(project.editOperations));
   const sentences = buildEditedSentences(transcript, cuts, project.duration);
   if (sentences.length === 0) {
     return errorResponse(c, "NOTHING_TO_CLIP", "There's no remaining speech to find highlights in.", 400);

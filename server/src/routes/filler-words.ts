@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db/client";
 import { detectFillerWords } from "@/lib/ai/filler-words";
 import { errorResponse } from "@/lib/http";
 import type { Transcript } from "@transcriptcut/shared/types/transcript";
+import { decodeTranscript } from "@/lib/db/stored";
 
 export const fillerWordsRoute = new Hono();
 
@@ -15,7 +16,7 @@ fillerWordsRoute.post("/:id/filler-words", async (c) => {
     return errorResponse(c, "NO_TRANSCRIPT", "This project has no transcript yet.", 400);
   }
 
-  const transcript: Transcript = { id: record.id, segments: JSON.parse(record.segmentsJson) };
+  const transcript: Transcript = decodeTranscript(record);
 
   try {
     const fillerWordIds = await detectFillerWords(transcript);

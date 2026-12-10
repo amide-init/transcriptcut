@@ -7,7 +7,8 @@ import { errorResponse } from "@/lib/http";
 import { getMaxUploadBytes } from "@/lib/limits";
 import { logger } from "@/lib/logger";
 import { probeDuration, probeVideoStream } from "@/lib/ffmpeg/probe";
-import type { EditOperation } from "@transcriptcut/shared/types/edit-operation";
+
+import { decodeOperation } from "@/lib/db/stored";
 
 export const mediaRoute = new Hono();
 
@@ -124,7 +125,10 @@ mediaRoute.delete("/:id/media/:assetId", async (c) => {
   if (!asset) return errorResponse(c, "NOT_FOUND", "Media not found.", 404);
 
   const ops = await prisma.editOperation.findMany({ where: { projectId, type: "overlay" } });
-  const uses = ops.filter((op) => (JSON.parse(op.dataJson) as EditOperation & { assetId?: string }).assetId === assetId);
+  const uses = ops.filter((row) => {
+    const op = decodeOperation(row);
+    return op.type === "overlay" && op.assetId === assetId;
+  });
   if (uses.length > 0) {
     return errorResponse(
       c,

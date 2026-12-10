@@ -6,8 +6,10 @@ import { runShotJob } from "@/lib/ffmpeg/shots";
 import { generateScenePicks } from "@/lib/ai/scenes";
 import { buildEditedSentences } from "@/lib/publishing/edited-transcript";
 import { minSceneSeconds, scenesFromPicks } from "@/lib/scenes/suggest";
-import type { CutOperation, EditOperation } from "@transcriptcut/shared/types/edit-operation";
+
 import type { Transcript } from "@transcriptcut/shared/types/transcript";
+import { decodeJson, decodeOperations, decodeTranscript } from "@/lib/db/stored";
+import { cutsOf } from "@transcriptcut/shared/timeline/cuts";
 
 export const scenesRoute = new Hono();
 
@@ -17,7 +19,7 @@ function shotJobJson(job: ShotJob) {
   return {
     id: job.id,
     status: job.status,
-    shots: job.resultJson ? (JSON.parse(job.resultJson) as number[]) : null,
+    shots: decodeJson<number[]>(job.resultJson),
     error: job.error,
   };
 }
@@ -27,7 +29,7 @@ async function latestShots(projectId: string): Promise<number[]> {
     where: { projectId, kind: "shots", status: "completed" },
     orderBy: { createdAt: "desc" },
   });
-  return job?.resultJson ? (JSON.parse(job.resultJson) as number[]) : [];
+  return decodeJson<number[]>(job?.resultJson) ?? [];
 }
 
 /**
@@ -83,10 +85,8 @@ scenesRoute.post("/:id/scenes/suggest", async (c) => {
   if (!project.transcript) return errorResponse(c, "NO_TRANSCRIPT", "Transcribe this project first.", 400);
   if (project.duration === null) return errorResponse(c, "NO_DURATION", "Open the project once first.", 400);
 
-  const transcript: Transcript = { id: project.transcript.id, segments: JSON.parse(project.transcript.segmentsJson) };
-  const cuts = project.editOperations
-    .map((op) => JSON.parse(op.dataJson) as EditOperation)
-    .filter((op): op is CutOperation => op.type === "cut");
+  const transcript: Transcript = decodeTranscript(project.transcript);
+  const cuts = cutsOf(decodeOperations(project.editOperations));
   const sentences = buildEditedSentences(transcript, cuts, project.duration);
   if (sentences.length === 0) {
     return errorResponse(c, "NOTHING_TO_SPLIT", "There's no remaining speech to split into scenes.", 400);

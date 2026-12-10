@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   computePlayableRanges,
+  cutsOf,
   cutsOverlapping,
   editedTimeToSourceTime,
   getEditedDuration,
@@ -12,7 +13,7 @@ import {
   sourceTimeToEditedTime,
   wordSpanBounds,
 } from "./cuts";
-import type { CutOperation } from "../types/edit-operation";
+import type { CutOperation, EditOperation } from "../types/edit-operation";
 import type { PlayableRange } from "../types/timeline";
 
 function cut(start: number, end: number): CutOperation {
@@ -312,5 +313,14 @@ describe("cutsOverlapping", () => {
     // instant isn't an overlap.
     expect(cutsOverlapping(5, 6, [cut(2, 5)])).toEqual([]);
     expect(cutsOverlapping(0, 2, [cut(2, 5)])).toEqual([]);
+  });
+});
+
+describe("cutsOf", () => {
+  it("keeps only the cut operations, in order", () => {
+    const cutA: EditOperation = { id: "a", createdAt: 0, type: "cut", start: 1, end: 2 };
+    const cutB: EditOperation = { id: "c", createdAt: 0, type: "cut", start: 5, end: 6 };
+    const split: EditOperation = { id: "b", createdAt: 0, type: "split", timestamp: 3 };
+    expect(cutsOf([cutA, split, cutB])).toEqual([cutA, cutB]);
   });
 });

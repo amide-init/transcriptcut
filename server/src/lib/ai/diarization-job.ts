@@ -11,6 +11,7 @@ import { assignSpeakers, mergeDiarizedChunks, pickReferenceSpans, type SpeakerSp
 import { extractSpeechAudio, mapWithConcurrency, planSpeechChunks } from "@/lib/ai/transcription-job";
 import type { AudioChunk } from "@/lib/ai/chunking";
 import type { Transcript } from "@transcriptcut/shared/types/transcript";
+import { decodeTranscript } from "@/lib/db/stored";
 
 /** Parallel diarization calls after the first chunk. */
 const CHUNK_CONCURRENCY = 3;
@@ -105,7 +106,7 @@ export async function runDiarizationJob(jobId: string): Promise<void> {
     // Re-read right before writing, so the newest transcript is labeled even
     // if it changed while the (slow) diarization ran.
     const latest = await prisma.transcript.findUniqueOrThrow({ where: { projectId } });
-    const transcript: Transcript = { id: latest.id, segments: JSON.parse(latest.segmentsJson) };
+    const transcript: Transcript = decodeTranscript(latest);
     const labeled = assignSpeakers(transcript, spans);
     await prisma.transcript.update({
       where: { projectId },

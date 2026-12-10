@@ -1,4 +1,4 @@
-import type { CutOperation } from "../types/edit-operation";
+import type { CutOperation, EditOperation } from "../types/edit-operation";
 import type { PlayableRange } from "../types/timeline";
 import type { TranscriptWord } from "../types/transcript";
 
@@ -72,6 +72,11 @@ function mergeCuts(cuts: CutOperation[]): { start: number; end: number }[] {
     }
   }
   return merged;
+}
+
+/** The cut operations among a project's edits. */
+export function cutsOf(operations: readonly EditOperation[]): CutOperation[] {
+  return operations.filter((op): op is CutOperation => op.type === "cut");
 }
 
 /** Subtract merged cut ranges from [0, duration] to get the surviving playable ranges. */

@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { usePlayerStore } from "@/stores/player-store";
 import { useTimelineStore } from "@/stores/timeline-store";
-import { computePlayableRanges, getEditedDuration, sourceTimeToEditedTime } from "@transcriptcut/shared/timeline/cuts";
+import { computePlayableRanges, cutsOf, getEditedDuration, sourceTimeToEditedTime } from "@transcriptcut/shared/timeline/cuts";
 import {
   buildProgram,
   cardsDuration,
@@ -40,7 +40,7 @@ export function useProgram(): Program {
   const operations = useTimelineStore((s) => s.operations);
 
   return useMemo(() => {
-    const cuts = operations.filter((op): op is CutOperation => op.type === "cut");
+    const cuts = cutsOf(operations);
     const ranges = computePlayableRanges(sourceDuration, cuts);
     const program =
       sourceDuration > 0

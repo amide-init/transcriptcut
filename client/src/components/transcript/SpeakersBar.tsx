@@ -8,8 +8,8 @@ import { useProjectStore } from "@/stores/project-store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { listSpeakers, speakerColor } from "@/lib/transcript/speakers";
-import { cutsOverlapping, isFullyCut, padCutStart, wordSpanBounds } from "@transcriptcut/shared/timeline/cuts";
-import type { CutOperation } from "@transcriptcut/shared/types/edit-operation";
+import { cutsOf, cutsOverlapping, isFullyCut, padCutStart, wordSpanBounds } from "@transcriptcut/shared/timeline/cuts";
+
 import type { Transcript } from "@transcriptcut/shared/types/transcript";
 
 type Job = {
@@ -125,7 +125,7 @@ export function SpeakersBar() {
     };
   }, []);
 
-  const cuts = useMemo(() => operations.filter((op): op is CutOperation => op.type === "cut"), [operations]);
+  const cuts = useMemo(() => cutsOf(operations), [operations]);
   const speakers = useMemo(() => listSpeakers(transcript), [transcript]);
   const allWords = useMemo(() => transcript?.segments.flatMap((s) => s.words) ?? [], [transcript]);
 

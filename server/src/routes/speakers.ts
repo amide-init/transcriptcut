@@ -5,6 +5,7 @@ import { errorResponse } from "@/lib/http";
 import { TRANSCRIPT_JOB_KINDS } from "@/lib/jobs";
 import { runDiarizationJob } from "@/lib/ai/diarization-job";
 import type { Transcript } from "@transcriptcut/shared/types/transcript";
+import { decodeTranscript } from "@/lib/db/stored";
 
 export const speakersRoute = new Hono();
 
@@ -78,7 +79,7 @@ speakersRoute.post("/:id/speakers/rename", async (c) => {
   }
 
   const { from, to } = parsed.data;
-  const transcript: Transcript = { id: record.id, segments: JSON.parse(record.segmentsJson) };
+  const transcript: Transcript = decodeTranscript(record);
   for (const segment of transcript.segments) {
     if (segment.speaker !== from) continue;
     if (to === null) delete segment.speaker;

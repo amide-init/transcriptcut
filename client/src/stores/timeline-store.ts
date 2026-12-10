@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { CutOperation, EditOperation, SplitOperation } from "@transcriptcut/shared/types/edit-operation";
+import { cutsOf } from "@transcriptcut/shared/timeline/cuts";
 
 /**
  * One undoable step: the operations it added and the ones it removed.
@@ -171,6 +172,6 @@ export const useTimelineStore = create<TimelineStore>((set, get) => {
 
     reset: () => set({ projectId: null, operations: [], undoStack: [], redoStack: [] }),
 
-    cuts: () => get().operations.filter((op): op is CutOperation => op.type === "cut"),
+    cuts: () => cutsOf(get().operations),
   };
 });

@@ -12,11 +12,10 @@ import { SpeakerLabel } from "@/components/transcript/SpeakerLabel";
 import { SpeakersBar } from "@/components/transcript/SpeakersBar";
 import { listSpeakers, speakerColor } from "@/lib/transcript/speakers";
 import { splitIntoSentences } from "@transcriptcut/shared/timeline/sentences";
-import { cutsOverlapping, isWordCut, isFullyCut, padCutStart, wordSpanBounds } from "@transcriptcut/shared/timeline/cuts";
+import { cutsOf, cutsOverlapping, isFullyCut, isWordCut, padCutStart, wordSpanBounds } from "@transcriptcut/shared/timeline/cuts";
 import { gapBefore, sceneColor, type Scene } from "@/lib/timeline/scenes";
 import { useScenes } from "@/lib/timeline/useScenes";
 import { formatTimecode } from "@/lib/timeline/format";
-import type { CutOperation } from "@transcriptcut/shared/types/edit-operation";
 import type { TranscriptSegment } from "@transcriptcut/shared/types/transcript";
 
 export function TranscriptPanel() {
@@ -39,7 +38,7 @@ export function TranscriptPanel() {
   const addCut = useTimelineStore((s) => s.addCut);
   const removeOperations = useTimelineStore((s) => s.removeOperations);
   const cuts = useMemo(
-    () => operations.filter((op): op is CutOperation => op.type === "cut"),
+    () => cutsOf(operations),
     [operations]
   );
 

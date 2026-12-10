@@ -3,7 +3,7 @@ import path from "node:path";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/db/client";
 import { resolveInDataDir, statAsset } from "@/lib/storage/local";
-import { computePlayableRanges } from "@transcriptcut/shared/timeline/cuts";
+import { computePlayableRanges, cutsOf } from "@transcriptcut/shared/timeline/cuts";
 import { buildAudioOnlyRenderArgs, buildLoudnessAnalysisArgs, buildRenderArgs } from "@/lib/ffmpeg/plan";
 import { resolveProgramChapters, toFfmetadata } from "@/lib/publishing/chapters";
 import { clipAsCuts } from "@/lib/clips/clips";
@@ -39,12 +39,12 @@ import { generateCaptions, splitCuesForShorts } from "@transcriptcut/shared/capt
 import { toAssCaptions } from "@/lib/captions/format";
 import { CAPTION_FONTS_DIR } from "@/lib/captions/fonts";
 import { DEFAULT_CAPTION_STYLE, type CaptionStyle } from "@transcriptcut/shared/captions/style";
-import { DEFAULT_VIDEO_PROPERTIES } from "@transcriptcut/shared/types/video-properties";
+import { DEFAULT_VIDEO_PROPERTIES, type VideoProperties } from "@transcriptcut/shared/types/video-properties";
 import { toLogoPosition } from "@transcriptcut/shared/video/logo";
-import type { CutOperation, EditOperation } from "@transcriptcut/shared/types/edit-operation";
-import type { Transcript } from "@transcriptcut/shared/types/transcript";
+
 import type { PlayableRange } from "@transcriptcut/shared/types/timeline";
 import type { AudioSettings } from "@transcriptcut/shared/types/audio-settings";
+import { decodeJson, decodeOperations, decodeTranscript } from "@/lib/db/stored";
 
 /** Close enough to the loudness target to stop correcting (in LU). */
 const LOUDNESS_TOLERANCE_LU = 0.3;
@@ -190,9 +190,9 @@ export async function runRenderJob(
 
     // A clip is rendered as the project with everything outside it cut too,
     // so the project's own edits still apply inside the clip.
-    const operations = project.editOperations.map((op) => JSON.parse(op.dataJson) as EditOperation);
+    const operations = decodeOperations(project.editOperations);
     const cuts = [
-      ...operations.filter((op): op is CutOperation => op.type === "cut"),
+      ...cutsOf(operations),
       ...(clip ? clipAsCuts(clip, project.duration) : []),
     ];
     const playableRanges = computePlayableRanges(project.duration, cuts);
@@ -262,10 +262,7 @@ export async function runRenderJob(
 
     if (burnInCaptions) {
       if (!project.transcript) throw new Error("Captions were requested but this project has no transcript.");
-      const transcript: Transcript = {
-        id: project.transcript.id,
-        segments: JSON.parse(project.transcript.segmentsJson),
-      };
+      const transcript = decodeTranscript(project.transcript);
       const sentenceCues = cuesToProgramTime(generateCaptions(transcript, cuts, project.duration), cardSlots);
       const cues = clip ? splitCuesForShorts(sentenceCues) : sentenceCues;
       if (!videoDimensions) throw new Error("Captions were requested but the video's size is unknown.");
@@ -289,9 +286,7 @@ export async function runRenderJob(
     // Episode title + chapter markers, embedded so podcast apps and players
     // show them. Chapters are stored in source time and placed on the edited
     // timeline here, so they follow whatever cuts were made after generation.
-    const chapters: Chapter[] = project.publishingMeta?.chaptersJson
-      ? JSON.parse(project.publishingMeta.chaptersJson)
-      : [];
+    const chapters = decodeJson<Chapter[]>(project.publishingMeta?.chaptersJson) ?? [];
     // Clips are standalone excerpts: the episode's chapters and title don't apply.
     let metadataPath: string | undefined;
     if (!clip) {
@@ -324,7 +319,7 @@ export async function runRenderJob(
           outputPath,
           playableRanges,
           filterId: project.filterId,
-          properties: project.propertiesJson ? JSON.parse(project.propertiesJson) : DEFAULT_VIDEO_PROPERTIES,
+          properties: decodeJson<VideoProperties>(project.propertiesJson) ?? DEFAULT_VIDEO_PROPERTIES,
           captionsPath: subtitlesPath,
           fontsDir: CAPTION_FONTS_DIR,
           logoPath: useLogo ? resolveInDataDir(logoAsset!.filePath) : undefined,

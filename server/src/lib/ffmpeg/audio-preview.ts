@@ -3,14 +3,14 @@ import path from "node:path";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/db/client";
 import { resolveInDataDir } from "@/lib/storage/local";
-import { computePlayableRanges } from "@transcriptcut/shared/timeline/cuts";
+import { computePlayableRanges, cutsOf } from "@transcriptcut/shared/timeline/cuts";
 import { buildAudioOnlyRenderArgs } from "@/lib/ffmpeg/plan";
 import { buildAudioFilterChain } from "@/lib/ffmpeg/audio-filters";
 import { runFfmpeg } from "@/lib/ffmpeg/run";
 import { resolveLoudnessGain } from "@/lib/ffmpeg/render-job";
 import type { AudioSettings } from "@transcriptcut/shared/types/audio-settings";
-import type { CutOperation, EditOperation } from "@transcriptcut/shared/types/edit-operation";
 import { previewWindow } from "@/lib/timeline/preview-window";
+import { decodeOperations } from "@/lib/db/stored";
 
 /** Length of the before/after sample, in edited (post-cut) seconds. */
 export const AUDIO_PREVIEW_SECONDS = 15;
@@ -56,9 +56,7 @@ export async function runAudioPreviewJob(jobId: string, start: number, settings:
     const originalAsset = project.assets.find((a) => a.kind === "original");
     if (!originalAsset) throw new Error("No source video for this project.");
 
-    const cuts = project.editOperations
-      .map((op) => JSON.parse(op.dataJson) as EditOperation)
-      .filter((op): op is CutOperation => op.type === "cut");
+    const cuts = cutsOf(decodeOperations(project.editOperations));
     const window = previewWindow(computePlayableRanges(project.duration, cuts), start, AUDIO_PREVIEW_SECONDS);
     if (window.length === 0) throw new Error("Nothing to preview -- the entire video has been cut.");
 

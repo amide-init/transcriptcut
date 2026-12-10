@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { prisma } from "@/lib/db/client";
 import { editOperationSchema } from "@/lib/validation/edit-operation";
 import { errorResponse } from "@/lib/http";
+import { decodeOperation } from "@/lib/db/stored";
 
 export const operationsRoute = new Hono();
 
@@ -62,7 +63,7 @@ operationsRoute.post("/:id/operations", async (c) => {
     update: { dataJson: JSON.stringify(op) },
   });
 
-  return c.json({ success: true, operation: JSON.parse(saved.dataJson) }, 201);
+  return c.json({ success: true, operation: decodeOperation(saved) }, 201);
 });
 
 operationsRoute.delete("/:id/operations/:operationId", async (c) => {
