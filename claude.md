@@ -1405,11 +1405,12 @@ client/
     ├── main.tsx, App.tsx          (entry, React Router root)
     ├── routes/                    (DashboardRoute, EditorRoute, NewProjectRoute, ...)
     ├── components/
-    │   ├── editor/
+    │   ├── editor/                (side panels: Captions, Audio, Clips, ...)
     │   ├── timeline/
     │   ├── transcript/
-    │   └── video-player/
-    ├── lib/                       (client-only logic and hooks)
+    │   ├── ui/                    (shadcn primitives + panel-controls.tsx)
+    │   └── video-player/          (VideoPlayer: frame box + export-ordered layers)
+    ├── lib/                       (client-only logic and hooks; api.ts, useJobPolling.ts)
     ├── types/
     └── stores/                    (Zustand: project, timeline, transcript, player, caption-style)
 
@@ -1420,9 +1421,10 @@ server/
     ├── index.ts                   (Hono app entrypoint)
     ├── routes/                    (one file per resource, mounted under /api/projects)
     └── lib/
-        ├── db/                    (Prisma client, @prisma/adapter-libsql)
+        ├── db/                    (Prisma client, @prisma/adapter-libsql; stored.ts decodes JSON columns)
+        ├── jobs/                  (tracked-job.ts: queued -> processing -> completed/failed)
         ├── ai/                    (Whisper transcription, filler-word detection)
-        ├── ffmpeg/                (render-job orchestrator, argv builder, execFile wrapper)
+        ├── ffmpeg/                (render-job.ts orchestrator, plan/ argv builder, execFile wrapper)
         ├── storage/               (local filesystem helpers)
         ├── validation/            (Zod request schemas)
         └── captions/, cards/, timeline/, ...  (server-only: .ass writers, ffmpeg glue)
@@ -1437,6 +1439,20 @@ shared/src/                        (imported as @transcriptcut/shared/<path>)
 Anything the preview and the export must agree on (timing, caption and
 card layout, logo placement) belongs in `shared/`, so there is one copy
 and one set of tests. Keep it free of React, Node and Bun APIs.
+
+Reuse before adding:
+
+* **Client → server calls** go through `client/src/lib/api.ts` (`api.get/
+  post/put/patch/del` unwrap the `{ success, error }` envelope and throw
+  `ApiError` with the server's message; `saveProject` for background
+  settings saves). Poll a background job with `useJobPolling` (or
+  `waitForJob` outside React), never a hand-rolled timer.
+* **Panel UI** uses `components/ui/panel-controls.tsx` (`PanelSection`,
+  `Field`, `Slider`, `Switch`/`SwitchField`, `Segmented`, `Chip`,
+  `Toggle`, `ColorSwatches`), so every panel looks the same.
+* **Server routes and jobs** read stored JSON columns through
+  `lib/db/stored.ts` and run background work through
+  `lib/jobs/tracked-job.ts`; use `cutsOf` (shared) to pick out cuts.
 
 No `agents/`/`lib/langgraph/` directory exists in either package — the
 LangGraph Director/Editor/Validator pipeline (sections 5–8) was built,
