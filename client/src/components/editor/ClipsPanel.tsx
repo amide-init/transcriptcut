@@ -8,17 +8,18 @@ import { useTranscriptStore } from "@/stores/transcript-store";
 import { useClipStore } from "@/stores/clip-store";
 import { Button } from "@/components/ui/button";
 import { CLIP_ASPECTS, CLIP_MAX_SECONDS, CLIP_MIN_SECONDS, type Clip } from "@transcriptcut/shared/types/clips";
-import { api, errorMessage, isAbort, type JobStatus } from "@/lib/api";
+import { api, errorMessage, isAbort } from "@/lib/api";
 import { useJobPolling } from "@/lib/useJobPolling";
+import { renderProgressLabel, type RenderJob } from "@/lib/render-progress";
 import { Segmented, Slider, SwitchField } from "@/components/ui/panel-controls";
 
 type ClipsResponse = { success: true; clips: Clip[] } | { success: false; error: { message: string } };
 type RenderState =
-  | { status: "rendering"; jobId: string }
+  | { status: "rendering"; jobId: string; job?: RenderJob }
   | { status: "done"; downloadUrl: string }
   | { status: "failed"; message: string };
 
-type RenderJob = { status: JobStatus; error: string | null; downloadUrl: string | null };
+
 
 function formatTime(seconds: number): string {
   const total = Math.max(0, Math.floor(seconds));
@@ -120,7 +121,7 @@ function ClipCard({
           />
           <div className="flex items-center gap-2">
             <Button size="sm" onClick={onRender} disabled={render?.status === "rendering"}>
-              {render?.status === "rendering" ? "Rendering…" : render?.status === "done" ? "Re-render" : "Render clip"}
+              {render?.status === "rendering" ? renderProgressLabel(render.job ?? null) : render?.status === "done" ? "Re-render" : "Render clip"}
             </Button>
             {render?.status === "done" && (
               <Button asChild size="sm" variant="secondary">
@@ -225,7 +226,9 @@ export function ClipsPanel() {
     try {
       const { jobId } = await api.post<{ jobId: string }>(`/api/projects/${projectId}/render`, { clipId: clip.id });
       setRenders((r) => ({ ...r, [clip.id]: { status: "rendering", jobId } }));
-      const job = await pollJob<RenderJob>(`/api/projects/${projectId}/render/${jobId}`);
+      const job = await pollJob<RenderJob>(`/api/projects/${projectId}/render/${jobId}`, (j) =>
+        setRenders((r) => ({ ...r, [clip.id]: { status: "rendering", jobId, job: j } }))
+      );
       if (job.status === "completed" && job.downloadUrl) {
         const downloadUrl = job.downloadUrl;
         setRenders((r) => ({ ...r, [clip.id]: { status: "done", downloadUrl } }));

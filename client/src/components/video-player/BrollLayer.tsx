@@ -40,7 +40,7 @@ export function BrollLayer({ videoRef, program }: { videoRef: RefObject<HTMLVide
     const tick = () => {
       const video = videoRef.current;
       if (video) {
-        const { card, isPlaying } = usePlayerStore.getState();
+        const { card, isPlaying, playbackRate } = usePlayerStore.getState();
         const t = programPlayhead(program, video.currentTime, card);
         const now = program.overlays.filter((o) => t >= o.start && t < o.end);
         const key = now.map((o) => o.overlay.id).join("|");
@@ -51,6 +51,7 @@ export function BrollLayer({ videoRef, program }: { videoRef: RefObject<HTMLVide
         for (const placed of now) {
           const el = videoEls.current.get(placed.overlay.id);
           if (!el || Number.isNaN(el.duration)) continue;
+          if (el.playbackRate !== playbackRate) el.playbackRate = playbackRate;
           const target = Math.min((placed.overlay.offset ?? 0) + (t - placed.start), Math.max(0, el.duration - 0.05));
           if (Math.abs(el.currentTime - target) > MAX_DRIFT_SECONDS) el.currentTime = target;
           const shouldPlay = isPlaying && target < el.duration - 0.05;

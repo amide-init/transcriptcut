@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { CardOperation } from "@transcriptcut/shared/types/edit-operation";
+import type { PlaybackSpeed } from "@transcriptcut/shared/timeline/speed";
 
 type PlayerStore = {
   currentTime: number;
@@ -26,6 +27,11 @@ type PlayerStore = {
   card: { id: string; elapsed: number } | null;
   /** A card being edited in the Scenes panel, previewed over the player until the editor closes. */
   cardDraft: CardOperation | null;
+  /**
+   * Preview speed. Starts at (and follows) the project's export speed, and
+   * can be changed on its own from the player's controls to review faster.
+   */
+  playbackRate: PlaybackSpeed;
 
   setDuration: (duration: number) => void;
   setCurrentTime: (time: number) => void;
@@ -36,6 +42,7 @@ type PlayerStore = {
   setAspectRatio: (ratio: number | null) => void;
   setCard: (card: { id: string; elapsed: number } | null) => void;
   setCardDraft: (card: CardOperation | null) => void;
+  setPlaybackRate: (rate: PlaybackSpeed) => void;
 };
 
 export const usePlayerStore = create<PlayerStore>((set) => ({
@@ -47,6 +54,7 @@ export const usePlayerStore = create<PlayerStore>((set) => ({
   aspectRatio: null,
   card: null,
   cardDraft: null,
+  playbackRate: 1,
 
   setDuration: (duration) => set({ duration }),
   setCurrentTime: (time) => set({ currentTime: time }),
@@ -58,4 +66,5 @@ export const usePlayerStore = create<PlayerStore>((set) => ({
   setAspectRatio: (aspectRatio) => set({ aspectRatio }),
   setCard: (card) => set({ card }),
   setCardDraft: (cardDraft) => set({ cardDraft }),
+  setPlaybackRate: (playbackRate) => set({ playbackRate }),
 }));
