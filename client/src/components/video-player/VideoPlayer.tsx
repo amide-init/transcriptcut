@@ -329,7 +329,7 @@ export function VideoPlayer({ videoUrl }: { videoUrl: string }) {
             data-playing={isPlaying}
           />
           {/*
-            Stacked in the export's filter order (lib/ffmpeg/plan.ts): footage and card
+            Stacked in the export's filter order (lib/ffmpeg/plan/index.ts): footage and card
             backgrounds, then dips/fades (applied to the joined program), B-roll, card text,
             captions, and the logo on top.
           */}

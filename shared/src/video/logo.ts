@@ -1,6 +1,6 @@
 /**
  * Logo/watermark overlay anchor + padding, shared between the live preview
- * (VideoPlayer.tsx, positioned via CSS) and the export (ffmpeg/plan.ts,
+ * (VideoPlayer.tsx, positioned via CSS) and the export (ffmpeg/plan/,
  * positioned via an overlay filter expression) so the two always agree.
  */
 export const LOGO_POSITIONS = ["top-left", "top-right", "bottom-left", "bottom-right"] as const;
@@ -28,7 +28,7 @@ export const LOGO_PADDING_MAX_PERCENT = 20;
 /**
  * Max logo size relative to the video frame, preserving aspect ratio and
  * never upscaling past the source image's native size: the export's
- * `scale` filter (ffmpeg/plan.ts) and the preview (logoFrameFraction)
+ * `scale` filter (ffmpeg/plan/overlays.ts) and the preview (logoFrameFraction)
  * apply the same fractions.
  */
 export const LOGO_MAX_WIDTH_FRACTION = 0.25;
@@ -36,9 +36,9 @@ export const LOGO_MAX_HEIGHT_FRACTION = 0.15;
 
 /**
  * The logo's exported size as fractions of the frame, for the preview:
- * the same capping as ffmpeg/plan.ts's scale filter (fit inside
- * LOGO_MAX_WIDTH/HEIGHT_FRACTION, never upscaled, rounded down to even
- * pixels), measured against the video's own resolution. Capping in CSS
+ * the same capping as the export's scale filter in ffmpeg/plan/overlays.ts
+ * (fit inside LOGO_MAX_WIDTH/HEIGHT_FRACTION, never upscaled, rounded down
+ * to even pixels), measured against the video's own resolution. Capping in CSS
  * instead would count "never upscale" in screen pixels, so a small logo
  * looked bigger in the preview than in the export.
  */

@@ -630,7 +630,7 @@ never times, and `lib/clips/clips.ts#highlightsFromPicks` enforces length
 (15-90s), whole sentences and no overlaps. A clip renders through the
 normal export as the project **plus two extra cuts** (everything before
 and after it), so the project's own edits and audio cleanup apply inside
-it; `plan.ts` then crops/scales to the clip frame, and captions are
+it; `plan/` then crops/scales to the clip frame, and captions are
 re-cut into 3-4 word Shorts cues laid out for that frame (the ASS script
 resolution must match the output aspect, or libass stretches glyphs).
 
@@ -670,7 +670,7 @@ it out. **Transitions never change the program's length**, so captions
 and chapters need no adjusting: a dip fades each side's own edge
 (`fade`/`afade`, audio capped at 0.3s next to speech) and keeps the
 usual join, and a crossfade's overlap is added to the card's rendered
-length (`plan.ts#layoutProgram`). The preview draws them with
+length (`plan/layout.ts#layoutProgram`). The preview draws them with
 `TransitionOverlay` from the pure `transition-look.ts`, on its own
 animation-frame loop; audio fades aren't previewed.
 
@@ -680,7 +680,7 @@ centres it on a solid border; the output size never changes. Scenes are
 matched and the latest pad wins like transitions
 (`program.ts#placePads`); a padded scene's edges become ordinary cut
 joins in the program, so its length doesn't change either. Rendered per
-segment after the grade (`plan.ts#buildPadFilter`: scale, then `pad`
+segment after the grade (`plan/video.ts#buildPadFilter`: scale, then `pad`
 back to the source size, so xfade inputs still match); card, B-roll,
 caption and logo layers are unaffected, and clips skip it. Merging a
 scene removes its padding. The preview (`PaddingLayer`) scales the
@@ -712,7 +712,7 @@ join and grade, before any clip reframe, card text, captions and logo --
 an image looped for its slot, a video trimmed from its offset holding its
 last frame. B-roll audio is never used. It plays in clips too.
 
-**ffmpeg 9 xfade gotchas** (`plan.ts`, measured on 9.0.2): every segment
+**ffmpeg 9 xfade gotchas** (`plan/video.ts`, measured on 9.0.2): every segment
 must be pinned to the source's frame rate with `fps=` (without it xfade
 drops the start of each later segment), must not get a `settb` after
 that (brings the bug back), and every segment but the last is padded
@@ -722,7 +722,7 @@ otherwise ends the whole chain at that join).
 **Render memory** (measured on 9.0.2): every chain that reads the source
 costs a fixed slice of memory for the whole render, so one chain per cut
 got a 106-cut 1080p60 episode OOM-killed. Footage joined only by plain
-cuts is one chain per *run* (`plan.ts#videoRuns`: `select` the ranges,
+cuts is one chain per *run* (`plan/layout.ts#videoRuns`: `select` the ranges,
 `setpts` closes each gap, so the 30ms join overlap is a plain splice on
 video); xfade only joins runs, cards and transitions. Long `select`/
 `setpts` sums are balanced trees -- ffmpeg's parser refuses a flat sum of

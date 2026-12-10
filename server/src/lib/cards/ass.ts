@@ -18,7 +18,7 @@ const ALIGNMENT: Record<CardLine["anchor"], number> = { above: 2, below: 8, cent
  * One .ass file with the text of every title card, timed on the program
  * timeline, burned in over the rendered program in a single subtitles pass
  * (the cards' solid backgrounds come from ffmpeg's color source -- see
- * lib/ffmpeg/plan.ts). PlayResX/Y is the output size, so lib/cards/layout.ts's
+ * lib/ffmpeg/plan/). PlayResX/Y is the output size, so lib/cards/layout.ts's
  * percentages land where the preview puts them. Lines wrap greedily
  * (WrapStyle 1), like the browser.
  *

@@ -224,7 +224,7 @@ export async function runRenderJob(
     // Clips always use word-highlight Shorts captions, laid out for the clip's own frame.
     const captionStyle = clip ? shortsCaptionStyle(project.captionStyleJson) : options.captionStyle;
 
-    // Every video render needs the source's frame rate (see ffmpeg/plan.ts).
+    // Every video render needs the source's frame rate (see ffmpeg/plan/).
     // The same probe gives its size, which sizes the logo overlay and the
     // captions' script resolution. A clip's output size is known up front,
     // so it's used instead.
@@ -304,7 +304,7 @@ export async function runRenderJob(
 
     // A video export renders its audio first, in a separate audio-only pass,
     // and the encode only muxes it in -- keeping the per-cut audio chains
-    // and cleanup out of the video graph (see plan.ts#buildRenderArgs,
+    // and cleanup out of the video graph (see plan/index.ts#buildRenderArgs,
     // audioPath). Float PCM, so the only lossy step is still the final AAC.
     if (isVideo) {
       audioPath = resolveInDataDir(path.posix.join("projects", project.id, "render", `${jobId}.audio.mka`));

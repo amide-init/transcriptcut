@@ -5,7 +5,7 @@ import { programPlayhead, type Program } from "@/lib/timeline/useProgram";
 import type { PlacedOverlay } from "@transcriptcut/shared/timeline/program";
 import type { OverlayCorner } from "@transcriptcut/shared/types/edit-operation";
 
-/** Must match PIP_WIDTH_FRACTION / PIP_INSET_FRACTION in the server's lib/ffmpeg/plan.ts. */
+/** Must match PIP_WIDTH_FRACTION / PIP_INSET_FRACTION in the server's lib/ffmpeg/plan/overlays.ts. */
 const PIP_WIDTH_PERCENT = 32;
 const PIP_INSET_PERCENT = 4;
 /** How far a B-roll video may drift from where it should be before it's re-seeked. */

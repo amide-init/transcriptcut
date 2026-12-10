@@ -7,7 +7,7 @@ const EPSILON = 0.001;
 
 /**
  * Plays title cards in the preview. The export renders cards as real frames
- * (lib/ffmpeg/plan.ts); the preview can't insert frames into a <video>, so
+ * (lib/ffmpeg/plan/); the preview can't insert frames into a <video>, so
  * when playback crosses the moment a card plays before, it pauses the video
  * on that moment, shows the card (CardPreview) on a clock of its own, then
  * resumes. Cards at the same moment play back to back; outro cards play

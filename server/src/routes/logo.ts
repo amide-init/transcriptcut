@@ -8,7 +8,7 @@ export const logoRoute = new Hono();
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10MB local upload cap for a logo/watermark image
 
 // Raster formats only -- the logo is fed straight into ffmpeg's filtergraph
-// as an -i input (see lib/ffmpeg/plan.ts), and this build of ffmpeg has no
+// as an -i input (see lib/ffmpeg/plan/), and this build of ffmpeg has no
 // SVG decoder (no librsvg), so an SVG upload previews fine in the browser
 // but fails the export with "no decoder found for: svg".
 const SUPPORTED_LOGO_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
