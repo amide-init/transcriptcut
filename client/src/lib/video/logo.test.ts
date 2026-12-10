@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_LOGO_POSITION,
+  logoFrameFraction,
   logoPositionToCss,
   logoPositionToOverlayXY,
   toLogoPosition,
@@ -49,5 +50,24 @@ describe("logoPositionToOverlayXY", () => {
     const { x, y } = logoPositionToOverlayXY("top-left", 3, 4);
     expect(x).toBe("(W*0.0300)");
     expect(y).toBe("(H*0.0400)");
+  });
+});
+
+describe("logoFrameFraction", () => {
+  it("keeps a small logo at its native pixels, as a share of the video's resolution", () => {
+    // A 200x100 logo on 1920x1080 isn't upscaled: 200/1920 of the width, however big the preview is.
+    expect(logoFrameFraction({ width: 200, height: 100 }, { width: 1920, height: 1080 })).toEqual({
+      width: 200 / 1920,
+      height: 100 / 1080,
+    });
+  });
+
+  it("caps a large logo at 25% of the width or 15% of the height, like the export's scale", () => {
+    const wide = logoFrameFraction({ width: 4000, height: 1000 }, { width: 1920, height: 1080 });
+    expect(wide.width).toBe(480 / 1920);
+    expect(wide.height).toBe(120 / 1080);
+    const tall = logoFrameFraction({ width: 1000, height: 1000 }, { width: 1920, height: 1080 });
+    expect(tall.height).toBe(162 / 1080);
+    expect(tall.width).toBe(162 / 1920);
   });
 });

@@ -6,7 +6,7 @@ import { usePlayerStore } from "@/stores/player-store";
 import { useTranscriptStore } from "@/stores/transcript-store";
 import { useProjectStore } from "@/stores/project-store";
 import { useCaptionStyleStore } from "@/stores/caption-style-store";
-import { CAPTION_MARGIN_V_PERCENT, type CaptionPosition } from "@/lib/captions/style";
+import { CaptionText } from "@/components/video-player/CaptionText";
 import { editedTimeToSourceTime, isCut, nextPlayableTime, sourceTimeToEditedTime } from "@/lib/timeline/cuts";
 import { locateProgramTime } from "@/lib/timeline/program";
 import { programPlayhead, useProgram } from "@/lib/timeline/useProgram";
@@ -19,23 +19,8 @@ import { generateCaptions } from "@/lib/captions/generate";
 import { formatTimecode } from "@/lib/timeline/format";
 import { getFilterPreset } from "@/lib/video/filters";
 import { buildPropertiesCss, buildPropertiesSvgValues } from "@/lib/video/properties";
-import { logoPositionToCss } from "@/lib/video/logo";
+import { logoFrameFraction, logoPositionToCss } from "@/lib/video/logo";
 import { CropOverlay } from "@/components/video-player/CropOverlay";
-
-/**
- * Approximates libass's numpad-alignment vertical placement (see
- * lib/captions/style.ts). `cqh` ties the inset to CAPTION_MARGIN_V_PERCENT
- * of the *video container's* own height (via `container-type: size` on
- * that container below), matching the export's MarginV -- which is also a
- * percent of frame height, just realized in ASS's own coordinate space --
- * instead of a fixed on-screen px offset that meant a different fraction
- * of the frame depending on how big the preview happened to be rendered.
- */
-const CAPTION_VERTICAL_STYLE: Record<CaptionPosition, CSSProperties> = {
-  top: { top: `${CAPTION_MARGIN_V_PERCENT}cqh` },
-  middle: { top: "50%", transform: "translateY(-50%)" },
-  bottom: { bottom: `${CAPTION_MARGIN_V_PERCENT}cqh` },
-};
 
 export function VideoPlayer({ videoUrl }: { videoUrl: string }) {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -55,6 +40,10 @@ export function VideoPlayer({ videoUrl }: { videoUrl: string }) {
   const clearSeekTarget = usePlayerStore((s) => s.clearSeekTarget);
   const setVideoElement = usePlayerStore((s) => s.setVideoElement);
   const setAspectRatio = usePlayerStore((s) => s.setAspectRatio);
+  const aspectRatio = usePlayerStore((s) => s.aspectRatio);
+  // The video's and logo's own pixel sizes: the logo is sized like the export (logoFrameFraction).
+  const [videoSize, setVideoSize] = useState<{ width: number; height: number } | null>(null);
+  const [logoSize, setLogoSize] = useState<{ width: number; height: number } | null>(null);
 
   const filterId = useProjectStore((s) => s.filterId);
   const properties = useProjectStore((s) => s.properties);
@@ -87,6 +76,7 @@ export function VideoPlayer({ videoUrl }: { videoUrl: string }) {
     setDuration(video.duration);
     if (video.videoWidth && video.videoHeight) {
       setAspectRatio(video.videoWidth / video.videoHeight);
+      setVideoSize({ width: video.videoWidth, height: video.videoHeight });
     }
     if (!durationPersisted.current) {
       durationPersisted.current = true;
@@ -266,6 +256,12 @@ export function VideoPlayer({ videoUrl }: { videoUrl: string }) {
     }
   };
 
+  // The export's logo size as a share of the frame; hidden until both sizes are known.
+  const logoFraction = videoSize && logoSize ? logoFrameFraction(logoSize, videoSize) : null;
+  const logoBoxStyle: CSSProperties = logoFraction
+    ? { width: `${logoFraction.width * 100}%`, height: `${logoFraction.height * 100}%` }
+    : { visibility: "hidden" };
+
   return (
     <div ref={containerRef} className="flex h-full w-full flex-col bg-black">
       {svgFilterNeeded && (
@@ -291,84 +287,75 @@ export function VideoPlayer({ videoUrl }: { videoUrl: string }) {
         </svg>
       )}
       {/*
-        container-type:size makes `cqh` units below resolve against THIS
-        element's own rendered height (which already matches the video's
-        aspect ratio -- see EditorLayout.tsx/player-store.ts), independent
-        of the on-screen preview's actual pixel size. That's what lets the
-        caption font-size/margin be a true frame-relative percent in CSS,
-        the same way ffmpeg's PlayResY does for the export (GitHub #22).
+        container-type:size makes `cqh`/`cqw` inside resolve against the
+        frame box below, independent of the preview's on-screen size -- so
+        caption size/margins are a true percent of the frame, like the
+        export's PlayResY (GitHub #22).
       */}
       <div className="relative min-h-0 flex-1 overflow-hidden [container-type:size]">
-        <PaddingLayer videoRef={videoRef} program={program} />
-        <video
-          ref={videoRef}
-          src={videoUrl}
-          className="relative h-full w-full object-contain"
-          style={{ filter: filterCss }}
-          onLoadedMetadata={(e) => handleDurationKnown(e.currentTarget)}
-          onTimeUpdate={handleTimeUpdate}
-          onPlay={() => setIsPlaying(true)}
-          onPause={() => {
-            if (cardPlayback.ignorePauseRef.current) {
-              cardPlayback.ignorePauseRef.current = false;
-              return;
-            }
-            setIsPlaying(false);
-          }}
-          onEnded={() => cardPlayback.handleEnd()}
-          data-playing={isPlaying}
-        />
-        <CropOverlay />
-        {/* B-roll, cards and transitions sit under the logo and captions, like the export. */}
-        <BrollLayer videoRef={videoRef} program={program} />
-        {activeCard && <CardPreview card={activeCard} elapsed={card?.elapsed} />}
-        <TransitionOverlay videoRef={videoRef} program={program} />
-        {cardDraft && <CardPreview card={cardDraft} />}
-        {logoUrl && (
-          <img
-            src={logoUrl}
-            alt=""
-            // max-h/max-w % must match LOGO_MAX_HEIGHT_FRACTION/LOGO_MAX_WIDTH_FRACTION in lib/video/logo.ts, which the ffmpeg export scales the logo to match.
-            className="pointer-events-none absolute max-h-[15%] max-w-[25%] object-contain"
-            style={logoPositionToCss(logoPosition, logoPaddingX, logoPaddingY, logoOpacity)}
+        {/*
+          Exactly the video's frame (the area above also holds the controls,
+          so it's wider than the video): every layer's %, cqw and cqh are of
+          the frame, like the export's.
+        */}
+        <div
+          className="absolute inset-0 m-auto overflow-hidden [container-type:size]"
+          style={
+            aspectRatio
+              ? {
+                  width: `min(100cqw, calc(100cqh * ${aspectRatio}))`,
+                  height: `min(100cqh, calc(100cqw / ${aspectRatio}))`,
+                }
+              : undefined
+          }
+        >
+          <PaddingLayer videoRef={videoRef} program={program} />
+          <video
+            ref={videoRef}
+            src={videoUrl}
+            className="relative h-full w-full object-contain"
+            style={{ filter: filterCss }}
+            onLoadedMetadata={(e) => handleDurationKnown(e.currentTarget)}
+            onTimeUpdate={handleTimeUpdate}
+            onPlay={() => setIsPlaying(true)}
+            onPause={() => {
+              if (cardPlayback.ignorePauseRef.current) {
+                cardPlayback.ignorePauseRef.current = false;
+                return;
+              }
+              setIsPlaying(false);
+            }}
+            onEnded={() => cardPlayback.handleEnd()}
+            data-playing={isPlaying}
           />
-        )}
-        {burnInCaptions && activeCue && !activeCard && !cardDraft && (
-          <div
-            className="pointer-events-none absolute inset-x-0 flex justify-center px-4"
-            style={CAPTION_VERTICAL_STYLE[captionStyle.position]}
-          >
-            <span
-              className={`max-w-[90%] text-center font-medium ${captionStyle.background ? "rounded bg-black/70 px-2.5 py-1" : "px-1"}`}
+          {/*
+            Stacked in the export's filter order (lib/ffmpeg/plan.ts): footage and card
+            backgrounds, then dips/fades (applied to the joined program), B-roll, card text,
+            captions, and the logo on top.
+          */}
+          {activeCard && <CardPreview card={activeCard} part="background" />}
+          <TransitionOverlay videoRef={videoRef} program={program} />
+          <BrollLayer videoRef={videoRef} program={program} />
+          {activeCard && <CardPreview card={activeCard} elapsed={card?.elapsed} part="text" />}
+          {cardDraft && <CardPreview card={cardDraft} />}
+          {burnInCaptions && activeCue && !activeCard && !cardDraft && (
+            <CaptionText style={captionStyle} words={activeCue.words} activeTime={editedCurrentTime} />
+          )}
+          {/* Overlaid last in the export too, so a watermark stays above captions. */}
+          {logoUrl && (
+            <img
+              src={logoUrl}
+              alt=""
+              onLoad={(e) => setLogoSize({ width: e.currentTarget.naturalWidth, height: e.currentTarget.naturalHeight })}
+              className="pointer-events-none absolute"
               style={{
-                fontFamily: captionStyle.font,
-                fontSize: `${captionStyle.fontSize}cqh`,
-                color: captionStyle.wordHighlight ? undefined : captionStyle.textColor,
-                WebkitTextStroke: `1px ${captionStyle.outlineColor}`,
-                textShadow: captionStyle.background
-                  ? undefined
-                  : `0 0 3px ${captionStyle.outlineColor}`,
+                ...logoPositionToCss(logoPosition, logoPaddingX, logoPaddingY, logoOpacity),
+                ...logoBoxStyle,
               }}
-            >
-              {captionStyle.wordHighlight
-                ? activeCue.words.map((w, i) => (
-                    <span
-                      key={i}
-                      style={{
-                        color:
-                          editedCurrentTime >= w.start && editedCurrentTime < w.end
-                            ? captionStyle.highlightColor
-                            : captionStyle.textColor,
-                      }}
-                    >
-                      {w.text}
-                      {i < activeCue.words.length - 1 ? " " : ""}
-                    </span>
-                  ))
-                : activeCue.text}
-            </span>
-          </div>
-        )}
+            />
+          )}
+          <CropOverlay />
+        </div>
       </div>
       <div className="flex h-9 shrink-0 items-center gap-2 border-t border-white/10 px-2">
         <button

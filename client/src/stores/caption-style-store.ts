@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { DEFAULT_CAPTION_STYLE, type CaptionStyle } from "@/lib/captions/style";
+import { DEFAULT_CAPTION_STYLE, normalizeCaptionStyle, type CaptionStyle } from "@/lib/captions/style";
 
 type CaptionStyleStore = {
   projectId: string | null;
@@ -49,5 +49,5 @@ export const useCaptionStyleStore = create<CaptionStyleStore>((set, get) => ({
   },
 
   hydrate: (projectId, burnInCaptions, style) =>
-    set({ projectId, burnInCaptions, style: style ?? DEFAULT_CAPTION_STYLE }),
+    set({ projectId, burnInCaptions, style: style ? normalizeCaptionStyle(style) : DEFAULT_CAPTION_STYLE }),
 }));

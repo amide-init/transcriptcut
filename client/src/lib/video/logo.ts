@@ -36,6 +36,27 @@ export const LOGO_PADDING_MAX_PERCENT = 20;
 export const LOGO_MAX_WIDTH_FRACTION = 0.25;
 export const LOGO_MAX_HEIGHT_FRACTION = 0.15;
 
+/**
+ * The logo's exported size as fractions of the frame, for the preview:
+ * the same capping as ffmpeg/plan.ts's scale filter (fit inside
+ * LOGO_MAX_WIDTH/HEIGHT_FRACTION, never upscaled, rounded down to even
+ * pixels), measured against the video's own resolution. Capping in CSS
+ * instead would count "never upscale" in screen pixels, so a small logo
+ * looked bigger in the preview than in the export.
+ */
+export function logoFrameFraction(
+  logo: { width: number; height: number },
+  frame: { width: number; height: number }
+): { width: number; height: number } {
+  const maxWidth = Math.round(frame.width * LOGO_MAX_WIDTH_FRACTION);
+  const maxHeight = Math.round(frame.height * LOGO_MAX_HEIGHT_FRACTION);
+  const scale = Math.min(1, maxWidth / logo.width, maxHeight / logo.height);
+  return {
+    width: (Math.trunc((logo.width * scale) / 2) * 2) / frame.width,
+    height: (Math.trunc((logo.height * scale) / 2) * 2) / frame.height,
+  };
+}
+
 /** Narrows the raw `Project.logoPosition` DB string (always app-written, but typed as `string` by Prisma) to `LogoPosition`. */
 export function toLogoPosition(value: string): LogoPosition {
   return (LOGO_POSITIONS as readonly string[]).includes(value)

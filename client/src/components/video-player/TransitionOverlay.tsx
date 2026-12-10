@@ -52,8 +52,8 @@ export function TransitionOverlay({
   return (
     <>
       <div ref={cardRef} className="pointer-events-none absolute inset-0" style={{ opacity: 0 }}>
-        {/* elapsed 0 hides the text: the export's card text only starts once the blend is done. */}
-        {fadingCard && <CardPreview card={fadingCard} elapsed={0} />}
+        {/* Background only: the export's card text only starts once the blend is done. */}
+        {fadingCard && <CardPreview card={fadingCard} part="background" />}
       </div>
       <div ref={colorRef} className="pointer-events-none absolute inset-0" style={{ opacity: 0 }} />
     </>
