@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import type { ResolvedChapter } from "@transcriptcut/shared/types/publishing";
 import { api, errorMessage, isAbort, type JobStatus } from "@/lib/api";
 import { useJobPolling } from "@/lib/useJobPolling";
+import { SwitchField } from "@/components/ui/panel-controls";
 
 type ShotJob = { id: string; status: JobStatus; shots: number[] | null; error: string | null };
 
@@ -188,10 +189,7 @@ export function SceneSuggestions() {
               </li>
             ))}
           </ol>
-          <label className="flex items-center gap-1.5 text-muted-foreground">
-            <input type="checkbox" checked={withCards} onChange={(e) => setWithCards(e.target.checked)} className="accent-primary" />
-            Add a numbered title card to each scene
-          </label>
+          <SwitchField label="Add a numbered title card to each scene" checked={withCards} onChange={setWithCards} />
           <div className="flex justify-end gap-1.5">
             <Button variant="ghost" size="xs" onClick={clear}>
               Dismiss

@@ -14,6 +14,7 @@ import {
   type DenoiseLevel,
   type LoudnessTarget,
 } from "@transcriptcut/shared/types/audio-settings";
+import { PanelSection, Segmented, SwitchField } from "@/components/ui/panel-controls";
 
 const LOUDNESS_OPTIONS: { value: LoudnessTarget; label: string; hint: string }[] = [
   { value: "off", label: "Off", hint: "Keep the original level" },
@@ -43,33 +44,6 @@ function sameSettings(a: AudioSettings, b: AudioSettings): boolean {
     a.denoise === b.denoise &&
     a.levelSpeakers === b.levelSpeakers &&
     a.highpass === b.highpass
-  );
-}
-
-function Segmented<T extends string>({
-  options,
-  value,
-  onChange,
-}: {
-  options: { value: T; label: string }[];
-  value: T;
-  onChange: (value: T) => void;
-}) {
-  return (
-    <div className="flex gap-1 rounded-md bg-muted p-0.5">
-      {options.map((option) => (
-        <button
-          key={option.value}
-          type="button"
-          onClick={() => onChange(option.value)}
-          className={`flex-1 rounded px-2 py-1 transition-colors ${
-            option.value === value ? "bg-primary/15 text-primary" : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          {option.label}
-        </button>
-      ))}
-    </div>
   );
 }
 
@@ -114,7 +88,7 @@ export function AudioPanel() {
   const loudnessHint = LOUDNESS_OPTIONS.find((o) => o.value === settings.loudnessTarget)?.hint;
 
   return (
-    <div className="flex flex-col gap-4 text-xs">
+    <div className="flex flex-col gap-5 text-xs">
       <Button
         variant={isPreset ? "secondary" : "default"}
         size="sm"
@@ -125,46 +99,32 @@ export function AudioPanel() {
         {isPreset ? "Podcast-ready preset applied" : "Make podcast-ready"}
       </Button>
 
-      <div className="flex flex-col gap-1.5">
-        Loudness
+      <PanelSection title="Loudness" aside={loudnessHint}>
         <Segmented
           options={LOUDNESS_OPTIONS}
           value={settings.loudnessTarget}
           onChange={(loudnessTarget) => update({ loudnessTarget })}
         />
-        <span className="text-muted-foreground">{loudnessHint}</span>
-      </div>
+      </PanelSection>
 
-      <div className="flex flex-col gap-1.5">
-        Noise reduction
+      <PanelSection title="Noise reduction">
         <Segmented options={DENOISE_OPTIONS} value={settings.denoise} onChange={(denoise) => update({ denoise })} />
-      </div>
+      </PanelSection>
 
-      <label className="flex items-start gap-1.5">
-        <input
-          type="checkbox"
+      <PanelSection title="Cleanup">
+        <SwitchField
+          label="Level speakers"
+          hint="Evens out quiet and loud voices"
           checked={settings.levelSpeakers}
-          onChange={(e) => update({ levelSpeakers: e.target.checked })}
-          className="mt-0.5 accent-primary"
+          onChange={(levelSpeakers) => update({ levelSpeakers })}
         />
-        <span>
-          Level speakers
-          <span className="block text-muted-foreground">Evens out quiet and loud voices</span>
-        </span>
-      </label>
-
-      <label className="flex items-start gap-1.5">
-        <input
-          type="checkbox"
+        <SwitchField
+          label="Remove rumble"
+          hint="Cuts desk thumps, traffic and AC hum below 80Hz"
           checked={settings.highpass}
-          onChange={(e) => update({ highpass: e.target.checked })}
-          className="mt-0.5 accent-primary"
+          onChange={(highpass) => update({ highpass })}
         />
-        <span>
-          Remove rumble
-          <span className="block text-muted-foreground">Cuts desk thumps, traffic and AC hum below 80Hz</span>
-        </span>
-      </label>
+      </PanelSection>
 
       <div className="flex flex-col gap-2 border-t border-border pt-3">
         <span className="text-muted-foreground">Applied when you export. Hear it first:</span>

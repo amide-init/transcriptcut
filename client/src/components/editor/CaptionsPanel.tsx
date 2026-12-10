@@ -1,7 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { Bold, CaseUpper, Check, Download, Plus, TriangleAlert } from "lucide-react";
+import { Bold, CaseUpper, Check, Download, TriangleAlert } from "lucide-react";
 import {
   CAPTION_FONT_INFO,
   CAPTION_OUTLINES,
@@ -13,6 +12,7 @@ import {
 import { CaptionText } from "@/components/video-player/CaptionText";
 import { useCaptionStyleStore } from "@/stores/caption-style-store";
 import { useProjectStore } from "@/stores/project-store";
+import { Chip, ColorSwatches, Field, PanelSection, Segmented, Slider, Switch, Toggle } from "@/components/ui/panel-controls";
 
 const MIN_SIZE = 1.5;
 const MAX_SIZE = 6;
@@ -51,7 +51,7 @@ export function CaptionsPanel() {
         <Switch checked={burnInCaptions} onChange={setBurnInCaptions} label="Burn in captions" />
       </div>
 
-      <Section title="Presets" aside={activeTheme ? activeTheme.label : "Custom"}>
+      <PanelSection title="Presets" aside={activeTheme ? activeTheme.label : "Custom"}>
         <div className="grid grid-cols-2 gap-2">
           {CAPTION_THEMES.map((theme) => {
             const selected = theme === activeTheme;
@@ -88,9 +88,9 @@ export function CaptionsPanel() {
             );
           })}
         </div>
-      </Section>
+      </PanelSection>
 
-      <Section title="Text">
+      <PanelSection title="Text">
         <div className="grid grid-cols-3 gap-1.5">
           {CAPTION_PICKER_FONTS.map((font) => (
             <Chip key={font} selected={style.font === font} onClick={() => update({ font })}>
@@ -109,14 +109,12 @@ export function CaptionsPanel() {
         )}
 
         <Field label="Size" value={`${style.fontSize.toFixed(1)}%`}>
-          <input
-            type="range"
+          <Slider
             min={MIN_SIZE}
             max={MAX_SIZE}
             step={0.1}
             value={style.fontSize}
             onChange={(e) => update({ fontSize: Number(e.target.value) })}
-            className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/20 accent-primary"
           />
         </Field>
 
@@ -135,52 +133,50 @@ export function CaptionsPanel() {
         </div>
 
         <Field label="Color">
-          <Swatches colors={TEXT_COLORS} value={style.textColor} onChange={(textColor) => update({ textColor })} />
+          <ColorSwatches colors={TEXT_COLORS} value={style.textColor} onChange={(textColor) => update({ textColor })} />
         </Field>
-      </Section>
+      </PanelSection>
 
-      <Section title="Outline">
+      <PanelSection title="Outline">
         <Segmented
           options={CAPTION_OUTLINES}
           value={style.outlineWidth}
           onChange={(outlineWidth) => update({ outlineWidth })}
         />
         {style.outlineWidth !== "none" && (
-          <Swatches
+          <ColorSwatches
             colors={OUTLINE_COLORS}
             value={style.outlineColor}
             onChange={(outlineColor) => update({ outlineColor })}
           />
         )}
-      </Section>
+      </PanelSection>
 
-      <Section
+      <PanelSection
         title="Background box"
         aside={<Switch checked={style.background} onChange={(background) => update({ background })} label="Background box" />}
       >
         {style.background && (
           <>
-            <Swatches
+            <ColorSwatches
               colors={BOX_COLORS}
               value={style.backgroundColor}
               onChange={(backgroundColor) => update({ backgroundColor })}
             />
             <Field label="Opacity" value={`${Math.round(style.backgroundOpacity * 100)}%`}>
-              <input
-                type="range"
+              <Slider
                 min={0.2}
                 max={1}
                 step={0.05}
                 value={style.backgroundOpacity}
                 onChange={(e) => update({ backgroundOpacity: Number(e.target.value) })}
-                className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/20 accent-primary"
               />
             </Field>
           </>
         )}
-      </Section>
+      </PanelSection>
 
-      <Section
+      <PanelSection
         title="Word highlight"
         aside={
           <Switch
@@ -191,7 +187,7 @@ export function CaptionsPanel() {
         }
       >
         {style.wordHighlight ? (
-          <Swatches
+          <ColorSwatches
             colors={HIGHLIGHT_COLORS}
             value={style.highlightColor}
             onChange={(highlightColor) => update({ highlightColor })}
@@ -199,14 +195,14 @@ export function CaptionsPanel() {
         ) : (
           <p className="text-muted-foreground">Colors each word while it's being spoken.</p>
         )}
-      </Section>
+      </PanelSection>
 
-      <Section title="Position">
+      <PanelSection title="Position">
         <Segmented options={CAPTION_POSITIONS} value={style.position} onChange={(position) => update({ position })} />
-      </Section>
+      </PanelSection>
 
       {projectId && (
-        <Section title="Subtitle files">
+        <PanelSection title="Subtitle files">
           <div className="flex gap-1.5">
             {(["srt", "vtt"] as const).map((format) => (
               <a
@@ -220,161 +216,8 @@ export function CaptionsPanel() {
               </a>
             ))}
           </div>
-        </Section>
+        </PanelSection>
       )}
-    </div>
-  );
-}
-
-function Section({ title, aside, children }: { title: string; aside?: ReactNode; children?: ReactNode }) {
-  return (
-    <section className="flex flex-col gap-2.5">
-      <div className="flex min-h-5 items-center justify-between">
-        <h3 className="text-[0.65rem] font-semibold tracking-wider text-muted-foreground uppercase">{title}</h3>
-        {typeof aside === "string" ? <span className="text-muted-foreground">{aside}</span> : aside}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-function Field({ label, value, children }: { label: string; value?: string; children: ReactNode }) {
-  return (
-    <label className="flex flex-col gap-1.5">
-      <span className="flex items-center justify-between text-foreground">
-        {label}
-        {value && <span className="font-mono tabular-nums text-muted-foreground">{value}</span>}
-      </span>
-      {children}
-    </label>
-  );
-}
-
-function Switch({ checked, onChange, label }: { checked: boolean; onChange: (checked: boolean) => void; label: string }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      onClick={() => onChange(!checked)}
-      className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${checked ? "bg-primary" : "bg-white/20"}`}
-    >
-      <span
-        className={`absolute top-0.5 left-0.5 size-4 rounded-full bg-white shadow transition-transform ${
-          checked ? "translate-x-4" : ""
-        }`}
-      />
-    </button>
-  );
-}
-
-function Chip({ selected, onClick, children }: { selected: boolean; onClick: () => void; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`flex h-8 items-center justify-center rounded-md border px-1.5 transition-colors ${
-        selected ? "border-primary bg-primary/15 text-foreground" : "border-border text-muted-foreground hover:bg-muted hover:text-foreground"
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
-
-function Toggle({
-  pressed,
-  disabled,
-  title,
-  onClick,
-  children,
-}: {
-  pressed: boolean;
-  disabled?: boolean;
-  title: string;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={pressed}
-      disabled={disabled}
-      title={title}
-      onClick={onClick}
-      className={`flex h-7 flex-1 items-center justify-center gap-1.5 rounded-md border transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-        pressed ? "border-primary bg-primary/15 text-foreground" : "border-border text-muted-foreground hover:bg-muted hover:text-foreground"
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
-
-function Segmented<T extends string>({
-  options,
-  value,
-  onChange,
-}: {
-  options: readonly T[];
-  value: T;
-  onChange: (value: T) => void;
-}) {
-  return (
-    <div className="flex rounded-md bg-muted/50 p-0.5">
-      {options.map((option) => (
-        <button
-          key={option}
-          type="button"
-          onClick={() => onChange(option)}
-          className={`h-6 flex-1 rounded capitalize transition-colors ${
-            value === option ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          {option}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function Swatches({ colors, value, onChange }: { colors: string[]; value: string; onChange: (color: string) => void }) {
-  const custom = !colors.some((c) => c.toLowerCase() === value.toLowerCase());
-  return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      {colors.map((color) => {
-        const selected = color.toLowerCase() === value.toLowerCase();
-        return (
-          <button
-            key={color}
-            type="button"
-            title={color}
-            aria-label={color}
-            aria-pressed={selected}
-            onClick={() => onChange(color)}
-            className={`size-6 rounded-full border border-white/20 transition-transform hover:scale-110 ${
-              selected ? "ring-2 ring-primary ring-offset-2 ring-offset-card" : ""
-            }`}
-            style={{ backgroundColor: color }}
-          />
-        );
-      })}
-      <label
-        title="Custom color"
-        className={`relative flex size-6 cursor-pointer items-center justify-center rounded-full border border-dashed border-white/30 text-muted-foreground hover:text-foreground ${
-          custom ? "ring-2 ring-primary ring-offset-2 ring-offset-card" : ""
-        }`}
-        style={custom ? { backgroundColor: value, borderStyle: "solid" } : undefined}
-      >
-        {!custom && <Plus className="size-3" />}
-        <input
-          type="color"
-          value={value}
-          onChange={(e) => onChange(e.target.value.toUpperCase())}
-          className="absolute inset-0 cursor-pointer opacity-0"
-        />
-      </label>
     </div>
   );
 }

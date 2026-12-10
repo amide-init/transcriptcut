@@ -7,6 +7,7 @@ import { usePlayerStore } from "@/stores/player-store";
 import { useTimelineStore } from "@/stores/timeline-store";
 import { Button } from "@/components/ui/button";
 import type { ResolvedChapter, ShowNotes } from "@transcriptcut/shared/types/publishing";
+import { PanelSection } from "@/components/ui/panel-controls";
 
 type PublishingResponse =
   | { success: true; chapters: ResolvedChapter[]; youtubeChapters: string; showNotes: ShowNotes | null }
@@ -40,12 +41,6 @@ function CopyButton({ text, label }: { text: string; label: string }) {
       {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
       {copied ? "Copied" : label}
     </button>
-  );
-}
-
-function SectionHeading({ children }: { children: React.ReactNode }) {
-  return (
-    <span className="text-[0.7rem] font-medium uppercase tracking-wide text-muted-foreground">{children}</span>
   );
 }
 
@@ -123,11 +118,10 @@ export function PublishPanel() {
     <div className="flex flex-col gap-5 text-xs">
       {error && <p className="text-destructive">{error}</p>}
 
-      <section className="flex flex-col gap-2">
-        <div className="flex items-center justify-between">
-          <SectionHeading>Chapters</SectionHeading>
-          {chapters.length > 0 && <CopyButton text={data?.youtubeChapters ?? ""} label="Copy for YouTube" />}
-        </div>
+      <PanelSection
+        title="Chapters"
+        aside={chapters.length > 0 && <CopyButton text={data?.youtubeChapters ?? ""} label="Copy for YouTube" />}
+      >
         <Button variant="secondary" size="sm" onClick={() => generate("chapters")} disabled={busy !== null}>
           {busy === "chapters" ? "Finding topics…" : chapters.length > 0 ? "Regenerate chapters" : "Generate chapters"}
         </Button>
@@ -175,13 +169,12 @@ export function PublishPanel() {
           Add chapter at playhead
         </button>
         <span className="text-muted-foreground">Embedded in MP4 and MP3 exports.</span>
-      </section>
+      </PanelSection>
 
-      <section className="flex flex-col gap-2 border-t border-border pt-4">
-        <div className="flex items-center justify-between">
-          <SectionHeading>Show notes</SectionHeading>
-          {notes && <CopyButton text={showNotesMarkdown(notes, data?.youtubeChapters ?? "")} label="Copy all" />}
-        </div>
+      <PanelSection
+        title="Show notes"
+        aside={notes && <CopyButton text={showNotesMarkdown(notes, data?.youtubeChapters ?? "")} label="Copy all" />}
+      >
         <Button variant="secondary" size="sm" onClick={() => generate("notes")} disabled={busy !== null}>
           {busy === "notes" ? "Writing…" : notes ? "Regenerate show notes" : "Generate show notes"}
         </Button>
@@ -221,11 +214,10 @@ export function PublishPanel() {
             </div>
           </div>
         )}
-      </section>
+      </PanelSection>
 
       {projectId && (
-        <section className="flex flex-col gap-2 border-t border-border pt-4">
-          <SectionHeading>Transcript</SectionHeading>
+        <PanelSection title="Transcript">
           <div className="flex gap-3 text-muted-foreground">
             <a href={`/api/projects/${projectId}/transcript/export?format=txt`} download className="hover:text-foreground">
               Download TXT
@@ -235,7 +227,7 @@ export function PublishPanel() {
             </a>
           </div>
           <span className="text-muted-foreground">The edited episode, with speakers and timestamps.</span>
-        </section>
+        </PanelSection>
       )}
     </div>
   );

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTimelineStore } from "@/stores/timeline-store";
 import { CARD_BACKGROUNDS } from "@transcriptcut/shared/cards/layout";
 import type { PadOperation } from "@transcriptcut/shared/types/edit-operation";
+import { ColorSwatches } from "@/components/ui/panel-controls";
 
 const SIZES = [
   { value: 5, label: "Small" },
@@ -75,24 +76,13 @@ export function PaddingPicker({ at, current }: { at: number; current: PadOperati
       {current && (
         <div className="flex items-center gap-1.5">
           <span className="shrink-0">Border</span>
-          {CARD_BACKGROUNDS.map((swatch) => (
-            <button
-              key={swatch}
-              type="button"
-              onClick={() => save(current.size, swatch)}
-              title={swatch}
-              className={`size-4 rounded-full border ${
-                color.toUpperCase() === swatch ? "ring-2 ring-primary ring-offset-1 ring-offset-card" : "border-border"
-              }`}
-              style={{ backgroundColor: swatch }}
-            />
-          ))}
-          <input
-            type="color"
+          <ColorSwatches
+            size="sm"
+            colors={CARD_BACKGROUNDS}
             value={color}
-            onChange={(e) => pickColor(e.target.value)}
-            aria-label="Custom border color"
-            className="h-5 w-6 cursor-pointer rounded border border-border bg-transparent"
+            onChange={(swatch) => save(current.size, swatch)}
+            onCustom={pickColor}
+            label="Custom border color"
           />
         </div>
       )}

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { CLIP_ASPECTS, CLIP_MAX_SECONDS, CLIP_MIN_SECONDS, type Clip } from "@transcriptcut/shared/types/clips";
 import { api, errorMessage, isAbort, type JobStatus } from "@/lib/api";
 import { useJobPolling } from "@/lib/useJobPolling";
+import { Segmented, Slider, SwitchField } from "@/components/ui/panel-controls";
 
 type ClipsResponse = { success: true; clips: Clip[] } | { success: false; error: { message: string } };
 type RenderState =
@@ -85,28 +86,18 @@ function ClipCard({
 
       {focused && (
         <div className="flex flex-col gap-2 px-1" onClick={(e) => e.stopPropagation()}>
-          <div className="flex gap-1 rounded-md bg-muted p-0.5">
-            {CLIP_ASPECTS.map((aspect) => (
-              <button
-                key={aspect}
-                type="button"
-                onClick={() => {
-                  onChange({ aspect });
-                  setFocused({ id: clip.id, aspect, cropX });
-                }}
-                className={`flex-1 rounded px-2 py-1 transition-colors ${
-                  aspect === clip.aspect ? "bg-primary/15 text-primary" : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {aspect}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            options={CLIP_ASPECTS}
+            value={clip.aspect}
+            onChange={(aspect) => {
+              onChange({ aspect });
+              setFocused({ id: clip.id, aspect, cropX });
+            }}
+          />
           {clip.aspect !== "16:9" && (
             <label className="flex flex-col gap-1">
               <span className="text-muted-foreground">Crop position (outlined on the video)</span>
-              <input
-                type="range"
+              <Slider
                 min={0}
                 max={1}
                 step={0.01}
@@ -118,19 +109,15 @@ function ClipCard({
                 }}
                 onPointerUp={() => onChange({ cropX })}
                 onKeyUp={() => onChange({ cropX })}
-                className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/20 accent-primary"
               />
             </label>
           )}
-          <label className="flex items-center gap-1.5">
-            <input
-              type="checkbox"
-              checked={clip.captions}
-              onChange={(e) => onChange({ captions: e.target.checked })}
-              className="accent-primary"
-            />
-            Burn in captions (Shorts style)
-          </label>
+          <SwitchField
+            label="Burn in captions"
+            hint="Shorts style: a few words at a time"
+            checked={clip.captions}
+            onChange={(captions) => onChange({ captions })}
+          />
           <div className="flex items-center gap-2">
             <Button size="sm" onClick={onRender} disabled={render?.status === "rendering"}>
               {render?.status === "rendering" ? "Rendering…" : render?.status === "done" ? "Re-render" : "Render clip"}

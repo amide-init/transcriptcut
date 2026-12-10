@@ -14,6 +14,7 @@ import {
   type CardOperation,
   type CardTemplate,
 } from "@transcriptcut/shared/types/edit-operation";
+import { ColorSwatches, Slider } from "@/components/ui/panel-controls";
 
 const TEMPLATE_LABELS: Record<CardTemplate, string> = {
   title: "Title",
@@ -114,37 +115,24 @@ export function CardEditor({
       />
       <label className="flex items-center gap-2 text-muted-foreground">
         <span className="w-14 shrink-0">Duration</span>
-        <input
-          type="range"
+        <Slider
           min={CARD_MIN_SECONDS}
           max={CARD_MAX_SECONDS}
           step={0.5}
           value={draft.duration}
           onChange={(e) => update({ duration: Number(e.target.value) })}
-          className="min-w-0 flex-1 accent-primary"
+          className="min-w-0 flex-1"
         />
         <span className="w-8 text-right font-mono tabular-nums">{draft.duration}s</span>
       </label>
       <div className="flex items-center gap-1.5">
         <span className="w-14 shrink-0 text-muted-foreground">Color</span>
-        {CARD_BACKGROUNDS.map((color) => (
-          <button
-            key={color}
-            type="button"
-            onClick={() => update({ background: color })}
-            title={color}
-            className={`size-5 rounded-full border ${
-              draft.background.toUpperCase() === color ? "ring-2 ring-primary ring-offset-1 ring-offset-card" : "border-border"
-            }`}
-            style={{ backgroundColor: color }}
-          />
-        ))}
-        <input
-          type="color"
+        <ColorSwatches
+          size="md"
+          colors={CARD_BACKGROUNDS}
           value={draft.background}
-          onChange={(e) => update({ background: e.target.value.toUpperCase() })}
-          aria-label="Custom card color"
-          className="size-5 cursor-pointer rounded-full border border-border bg-transparent p-0"
+          onChange={(background) => update({ background })}
+          label="Custom card color"
         />
       </div>
       <div className="flex justify-between">
