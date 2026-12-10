@@ -719,6 +719,60 @@ that (brings the bug back), and every segment but the last is padded
 with `tpad` clone frames (a segment a frame short of its computed length
 otherwise ends the whole chain at that join).
 
+**Render memory** (measured on 9.0.2): every chain that reads the source
+costs a fixed slice of memory for the whole render, so one chain per cut
+got a 106-cut 1080p60 episode OOM-killed. Footage joined only by plain
+cuts is one chain per *run* (`plan.ts#videoRuns`: `select` the ranges,
+`setpts` closes each gap, so the 30ms join overlap is a plain splice on
+video); xfade only joins runs, cards and transitions. Long `select`/
+`setpts` sums are balanced trees -- ffmpeg's parser refuses a flat sum of
+~100 terms. A video export also renders its audio first in its own pass
+(float PCM in Matroska) and the encode only muxes it in: editing audio
+in the video graph made ffmpeg hold GBs of decoded video; the export
+came out byte-identical with the pass split out. A SIGKILLed ffmpeg is reported as likely out
+of memory (`run.ts#describeFfmpegFailure`).
+
+**Caption styles**: `CaptionStyle` (`lib/captions/style.ts`, both copies)
+holds only options both renderers draw identically -- font, size, bold,
+capitals, text colour, outline width (none/thin/medium/thick) and colour,
+an optional box (colour + opacity), word highlight and position -- and
+`CAPTION_THEMES` are presets of those. Options added later default (in
+`normalizeCaptionStyle` and the Zod schema) to the old look, so saved
+projects don't change. Fonts are files, not names: Poppins, Anton, Bebas
+Neue and Liberation (as Arial/Helvetica/Courier New) live in
+`server/assets/fonts` (OFL), go to libass as `fontsdir` and to the browser
+via `GET /api/fonts/:file` + `@font-face` in `globals.css`; the .ass names
+the real family (`CAPTION_FONT_INFO.assFamily`) because Helvetica Bold
+resolved to DejaVu through fontconfig. Verdana/Georgia/Impact stay valid
+for old projects but aren't offered (Docker draws them with DejaVu). The
+player and the Captions panel's preset thumbnails both draw with
+`components/video-player/CaptionText.tsx`.
+
+**Preview = export for captions and the logo.** Every caption burn-in is
+a generated `.ass` file (`format.ts#toAssCaptions`) with PlayRes set to
+the output frame, never SRT + `force_style` (ffmpeg turns an SRT into a
+288-line script, so libass scaled `FontSize` 3.75x at 1080p). libass
+sizes a font's whole line (OS/2 winAscent + winDescent), not the em as
+CSS does: `style.ts#ASS_LINE_PER_EM` converts per font (measured on the
+Docker image's Liberation/DejaVu fonts), and the preview uses the same
+ratio as its line height. Shared constants set the outline
+(`CAPTION_OUTLINE_PERCENT`, a doubled stroke painted under the fill in
+CSS) and the box padding (`CAPTION_BOX_PADDING_EM`). The 70% black box is
+its own `Box` layer under the outlined text: libass's BorderStyle 3 box
+replaces the letters' outline (and takes **OutlineColour**, not
+BackColour), so one style can't do both; `\xbord`/`\ybord` pad it. Card
+text uses the same em conversion and greedy wrapping (`cards/ass.ts`).
+Word highlight is one event per stretch of spoken words with inline
+`\1c` colours, not karaoke `\k` (which keeps sung words lit). Lines
+wrap greedily (`WrapStyle: 1`) at 90% of the width. In the player, every
+layer sits in a box that is exactly the video frame (the aspect box
+also holds the controls), stacked in the export's filter order --
+footage and card backgrounds, dips/fades, B-roll, card text, captions,
+logo (so a dip never darkens B-roll, card text, captions or the logo) -- and the logo's size comes from
+`logo.ts#logoFrameFraction` against the video's own pixels, as ffmpeg's
+scale does. Checked by rendering the same captions in headless Chrome
+and libass: within ~5px on a 1920px frame.
+
 ---
 
 # 13. Architecture (local-first)
@@ -1506,9 +1560,10 @@ schema. Choices worth knowing before changing them:
 * FFmpeg is the pinned static build `mwader/static-ffmpeg:9.0.2`, not
   Debian's (5.1): it has libass, and 9.0.2 is the version the xfade
   workarounds in section 12 were measured on.
-* Caption and card fonts are Liberation + DejaVu, not Microsoft's core
-  fonts (a build-time SourceForge download with licensing caveats), so
-  burned-in text can differ slightly from a Mac.
+* Caption and card fonts are bundled OFL files (`server/assets/fonts`,
+  including Liberation for Arial/Helvetica/Courier New), which the
+  browser loads too, so burned-in text matches the preview; Microsoft's
+  core fonts aren't used (a build-time download with licensing caveats).
 * compose publishes on `127.0.0.1` only, since there's no auth
   (section 18).
 * There's one `.env`, at the repo root (`.env.example` documents it),
