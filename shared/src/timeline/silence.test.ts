@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { detectSilences } from "@/lib/timeline/silence";
-import type { Transcript, TranscriptWord } from "@transcriptcut/shared/types/transcript";
+import { detectSilences } from "./silence";
+import type { Transcript, TranscriptWord } from "../types/transcript";
 
 function word(id: string, start: number, end: number): TranscriptWord {
   return { id, text: "w", start, end };

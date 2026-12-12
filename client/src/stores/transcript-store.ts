@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import type { Transcript } from "@transcriptcut/shared/types/transcript";
-import type { SilenceGap } from "@/lib/timeline/silence";
+import type { CleanupPause, CleanupRepeat } from "@transcriptcut/shared/types/cleanup";
 
 type TranscriptStore = {
   transcript: Transcript | null;
@@ -11,8 +11,10 @@ type TranscriptStore = {
   /** ids of words flagged as filler by the last detection pass */
   fillerWordIds: string[];
   detectingFillerWords: boolean;
-  /** Gaps flagged by the last "Find long pauses" pass (AiToolsPanel), null = not run yet. */
-  silenceGaps: SilenceGap[] | null;
+  /** Pauses the cleanup agent proposed cutting on the last "Find long pauses" (AiToolsPanel), null = not run yet. */
+  silenceGaps: CleanupPause[] | null;
+  /** Repeated takes the cleanup agent proposed cutting on the last "Find repeats", null = not run yet. */
+  repeats: CleanupRepeat[] | null;
 
   setTranscript: (transcript: Transcript | null) => void;
   toggleWordSelection: (wordId: string) => void;
@@ -21,7 +23,8 @@ type TranscriptStore = {
   setCaret: (wordId: string | null) => void;
   setFillerWordIds: (ids: string[]) => void;
   setDetectingFillerWords: (detecting: boolean) => void;
-  setSilenceGaps: (gaps: SilenceGap[] | null) => void;
+  setSilenceGaps: (gaps: CleanupPause[] | null) => void;
+  setRepeats: (repeats: CleanupRepeat[] | null) => void;
   /** Local-only update; persisting to the backend is the caller's job (see TranscriptPanel). */
   setSegmentSpeaker: (segmentId: string, speaker: string | null) => void;
 };
@@ -33,9 +36,10 @@ export const useTranscriptStore = create<TranscriptStore>((set, get) => ({
   fillerWordIds: [],
   detectingFillerWords: false,
   silenceGaps: null,
+  repeats: null,
 
   setTranscript: (transcript) =>
-    set({ transcript, selectedWordIds: [], caretWordId: null, fillerWordIds: [], silenceGaps: null }),
+    set({ transcript, selectedWordIds: [], caretWordId: null, fillerWordIds: [], silenceGaps: null, repeats: null }),
 
   toggleWordSelection: (wordId) =>
     set((s) => ({
@@ -61,6 +65,7 @@ export const useTranscriptStore = create<TranscriptStore>((set, get) => ({
   setFillerWordIds: (fillerWordIds) => set({ fillerWordIds }),
   setDetectingFillerWords: (detectingFillerWords) => set({ detectingFillerWords }),
   setSilenceGaps: (silenceGaps) => set({ silenceGaps }),
+  setRepeats: (repeats) => set({ repeats }),
 
   setSegmentSpeaker: (segmentId, speaker) =>
     set((s) => {

@@ -1,4 +1,4 @@
-import type { Transcript } from "@transcriptcut/shared/types/transcript";
+import type { Transcript } from "../types/transcript";
 
 export type SilenceGap = {
   start: number;
@@ -10,10 +10,8 @@ export const DEFAULT_SILENCE_THRESHOLD = 1.5;
 /**
  * Finds gaps between consecutive transcript words (across segment
  * boundaries too) longer than the threshold, per claude.md section 27 #4.
- * Purely algorithmic — no LLM involved, unlike filler-word detection.
- * Designed to become the removeSilence() agent tool from section 7: pure
- * and side-effect-free, so it works the same whether called from the UI
- * (as it is now) or later from a server-side agent.
+ * Purely algorithmic: these are only the candidates. The cleanup agent
+ * (server/src/lib/agents/cleanup) decides which to remove, shorten or keep.
  */
 export function detectSilences(
   transcript: Transcript,

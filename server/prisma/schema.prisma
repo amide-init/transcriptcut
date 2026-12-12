@@ -159,6 +159,7 @@ model TranscriptionJob {
   /// "transcribe" (Whisper words) | "diarize" (speaker detection, see lib/ai/diarization-job.ts)
   /// | "shots" (shot-change detection, see lib/ffmpeg/shots.ts)
   /// | "join" (several uploads joined into the original, see lib/ffmpeg/join-job.ts)
+  /// | "cleanup" (filler-word and pause proposals, see lib/agents/cleanup)
   kind            String @default("transcribe")
   /// "queued" | "processing" | "completed" | "failed"
   status          String @default("queued")
@@ -166,6 +167,7 @@ model TranscriptionJob {
   completedChunks Int    @default(0)
   error           String?
   /// "shots" jobs: the detected shot-change times (source seconds), as a JSON array.
+  /// "cleanup" jobs: the agent's CleanupResult (shared/src/types/cleanup.ts).
   resultJson      String?
 
   createdAt DateTime @default(now())
