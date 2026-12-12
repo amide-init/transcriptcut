@@ -137,8 +137,10 @@ propose arbitrary edits to the project was decided against. AI-assisted
 editing in this project now means specific, scoped actions the user
 explicitly triggers (filler-word removal, silence removal), not an
 open-ended chat interface. Sections 5-8 (the agent architecture) remain
-as a record of that design and could be relevant again behind a more
-constrained interface, but nothing currently implements them.
+as a record of that design. The one agent the app runs today is exactly
+that more constrained case: the **cleanup agent** (`server/src/lib/agents/cleanup`),
+behind the "Find filler words", "Find long pauses" and "Find repeats"
+buttons, with no free-text input. See "Cleanup agent" under section 12.
 
 Provide an AI command interface.
 
@@ -579,6 +581,37 @@ locally than it would behind a cloud API, since FFmpeg now runs as a
 child process on the same machine as everything else (see section 18).
 
 ---
+
+## Cleanup agent (filler words, long pauses, repeated takes)
+
+A LangGraph `StateGraph` (`lib/agents/cleanup/graph.ts`) on **`gpt-6-luna`**
+(`CLEANUP_MODEL`), run as a `cleanup` TranscriptionJob
+(`POST /cleanup {tasks}` -> 202, poll `GET /cleanup/:jobId`, since a model
+call can outlast a request). Nodes: `discoverHabits` (model: names up to 10
+verbal tics this speaker repeats, beyond the built-in list) -> `scan`
+(code: `lib/ai/filler-words.ts#findFillerCandidates` and
+`candidates.ts#findPauseCandidates` over speech not already cut) ->
+`judgeFillers`, `judgePauses` and `judgeRepeats` in parallel (model,
+at most 6 calls in flight: confirm filler candidates by key, 80 per call;
+each pause is remove, shorten -- leaving 0.5s -- or keep, for a deliberate
+beat; repeats below) -> `validate` (code: unknown keys dropped,
+every word id and time taken from the transcript, never from the model).
+The result is a proposal: the editor highlights it and the user's Remove
+click adds ordinary cuts. Gaps are measured on the whole transcript, and
+one a cut already touches isn't judged.
+
+**Repeated takes** are sentences (`splitIntoSentences`, live words only)
+that say the same thing -- same meaning, not necessarily the same words
+-- starting within `REPEAT_WINDOW_SECONDS` (90s) of each other. The model
+sees overlapping 180s stretches one window apart (`repeats.ts#repeatWindows`),
+so every close pair is shown together once, and returns groups of sentence
+numbers plus the take to keep (the most complete; the last when equal).
+`mergeRepeatGroups` joins groups across stretches, keeps the latest kept
+take when stretches disagree, and never cuts a sentence more than 90s
+from the kept one, whatever the model said.
+
+LangChain sends LangSmith traces
+only if `LANGSMITH_TRACING` is set (section 24).
 
 ## Podcast audio cleanup
 
@@ -1078,6 +1111,9 @@ GET    /api/projects/:id/media/:assetId/file      DELETE /api/projects/:id/media
 POST   /api/projects/:id/scenes/shots            (202 + jobId; background shot-change detection)
 GET    /api/projects/:id/scenes/shots            (latest detection)   GET /api/projects/:id/scenes/shots/:jobId
 POST   /api/projects/:id/scenes/suggest          (gpt-4o-mini scene suggestions for review; never applied server-side)
+
+POST   /api/projects/:id/cleanup                 ({tasks: ["fillers"|"pauses"|"repeats"]}; 202 + jobId; cleanup agent, proposals only)
+GET    /api/projects/:id/cleanup/:jobId          (status + CleanupResult: fillerWordIds, pauses, repeats, habitPhrases)
 ```
 
 (No `POST /api/projects/:id/ai/edit` — the free-text AI command bar this
@@ -1454,7 +1490,8 @@ server/
     └── lib/
         ├── db/                    (Prisma client, @prisma/adapter-libsql; stored.ts decodes JSON columns)
         ├── jobs/                  (tracked-job.ts: queued -> processing -> completed/failed)
-        ├── ai/                    (Whisper transcription, filler-word detection)
+        ├── ai/                    (Whisper transcription, model calls, filler-word scan)
+        ├── agents/                (LangGraph agents: cleanup/ -- filler words, long pauses, repeated takes)
         ├── ffmpeg/                (render-job.ts orchestrator, plan/ argv builder, execFile wrapper)
         ├── storage/               (local filesystem helpers)
         ├── validation/            (Zod request schemas)
@@ -1485,11 +1522,13 @@ Reuse before adding:
   `lib/db/stored.ts` and run background work through
   `lib/jobs/tracked-job.ts`; use `cutsOf` (shared) to pick out cuts.
 
-No `agents/`/`lib/langgraph/` directory exists in either package — the
-LangGraph Director/Editor/Validator pipeline (sections 5–8) was built,
-verified, then deliberately removed per section 3's status note. It's not
-part of the current app; treat sections 5–8 as a historical design record,
-not a structure to scaffold.
+`server/src/lib/agents/` holds the one agent the app runs, the cleanup
+agent (section 12). The LangGraph Director/Editor/Validator pipeline
+(sections 5–8) was built, verified, then deliberately removed per section
+3's status note; treat those sections as a historical design record, not a
+structure to scaffold. A new agent goes under `lib/agents/<name>/`, behind
+an explicit button, with deterministic scan/validate nodes around the
+model.
 
 ---
 
