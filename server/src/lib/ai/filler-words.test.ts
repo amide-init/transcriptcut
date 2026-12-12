@@ -1,38 +1,61 @@
 import { describe, expect, it } from "vitest";
-import { detectFillerWords } from "@/lib/ai/filler-words";
-import type { Transcript, TranscriptWord } from "@transcriptcut/shared/types/transcript";
+import { findFillerCandidates, MAX_HABIT_PHRASES, normalizeHabitPhrases } from "@/lib/ai/filler-words";
+import type { TranscriptWord } from "@transcriptcut/shared/types/transcript";
 
-function word(id: string, text: string): TranscriptWord {
-  return { id, text, start: 0, end: 0 };
+function words(...texts: string[]): TranscriptWord[] {
+  return texts.map((text, i) => ({ id: String(i + 1), text, start: i, end: i + 0.5 }));
 }
 
-function transcript(words: TranscriptWord[], text: string): Transcript {
-  return { id: "t1", segments: [{ id: "s1", start: 0, end: 0, text, words }] };
-}
-
-// Only the deterministic "always filler" path is tested here -- it's the
-// only branch that returns without an OpenAI call (detectFillerWords
-// returns early once there are no context-dependent candidates), so it's
-// the only part of this file safe to test without mocking the network.
-// Context-dependent words ("like", "basically", ...) require an LLM call
-// and are out of scope for a deterministic unit test (claude.md section 25:
-// prioritize deterministic tests).
-describe("detectFillerWords (deterministic 'always filler' path only)", () => {
-  it("flags standalone um/uh variants without needing an API call", async () => {
-    const words = [word("1", "um"), word("2", "Hello"), word("3", "uh"), word("4", "world")];
-    const ids = await detectFillerWords(transcript(words, "um Hello uh world"));
-    expect(ids.sort()).toEqual(["1", "3"]);
+describe("findFillerCandidates", () => {
+  it("flags standalone um/uh variants directly, in any case", () => {
+    const { alwaysFillerIds, candidates } = findFillerCandidates(words("Um", "Hello", "UHH", "world"));
+    expect(alwaysFillerIds).toEqual(["1", "3"]);
+    expect(candidates).toEqual([]);
   });
 
-  it("is case-insensitive", async () => {
-    const words = [word("1", "Um"), word("2", "UHH")];
-    const ids = await detectFillerWords(transcript(words, "Um UHH"));
-    expect(ids.sort()).toEqual(["1", "2"]);
+  it("sends okay/ok to the model in any case and punctuation", () => {
+    const { candidates } = findFillerCandidates(words("Okay,", "so", "OK.", "okay"));
+    expect(candidates.map((c) => c.wordIds)).toEqual([["1"], ["3"], ["4"]]);
   });
 
-  it("returns nothing for a transcript with no filler candidates at all", async () => {
-    const words = [word("1", "Hello"), word("2", "world")];
-    const ids = await detectFillerWords(transcript(words, "Hello world"));
-    expect(ids).toEqual([]);
+  it("treats 'I suppose' as one candidate, not 'I' plus a lone 'suppose'", () => {
+    const { candidates } = findFillerCandidates(words("that's,", "I", "suppose,", "it"));
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0].wordIds).toEqual(["2", "3"]);
+  });
+
+  it("still sends a lone 'suppose' but never 'supposed'", () => {
+    const { candidates } = findFillerCandidates(words("suppose", "we're", "supposed", "to"));
+    expect(candidates.map((c) => c.wordIds)).toEqual([["1"]]);
+  });
+
+  it("marks the candidate inside its context", () => {
+    const { candidates } = findFillerCandidates(words("I", "really", "like", "it"));
+    expect(candidates[0].context).toBe("I really [[like]] it");
+  });
+
+  it("adds the speaker's habit phrases, longest match first", () => {
+    const habits = normalizeHabitPhrases(["you know what", "right"]);
+    const { candidates } = findFillerCandidates(words("you", "know", "what,", "right?", "you", "know"), habits);
+    expect(candidates.map((c) => c.wordIds)).toEqual([["1", "2", "3"], ["4"], ["5", "6"]]);
+  });
+
+  it("gives every candidate a unique key", () => {
+    const { candidates } = findFillerCandidates(words(...Array.from({ length: 200 }, () => "okay")));
+    expect(new Set(candidates.map((c) => c.key)).size).toBe(200);
+  });
+});
+
+describe("normalizeHabitPhrases", () => {
+  it("cleans, dedupes and drops built-ins and over-long phrases", () => {
+    expect(normalizeHabitPhrases(["Right?", "right", "Okay", "you know", "so yeah", "a b c d", "  "])).toEqual([
+      ["right"],
+      ["so", "yeah"],
+    ]);
+  });
+
+  it("caps the list", () => {
+    const many = Array.from({ length: 30 }, (_, i) => `tic${String.fromCharCode(97 + (i % 26))}${i}`);
+    expect(normalizeHabitPhrases(many)).toHaveLength(MAX_HABIT_PHRASES);
   });
 });

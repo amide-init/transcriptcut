@@ -51,6 +51,11 @@ export function TranscriptPanel() {
     [transcript]
   );
   const fillerWordIdSet = useMemo(() => new Set(fillerWordIds), [fillerWordIds]);
+  const repeats = useTranscriptStore((s) => s.repeats);
+  const repeatWordIdSet = useMemo(
+    () => new Set(repeats?.flatMap((r) => r.removed.flatMap((s) => s.wordIds)) ?? []),
+    [repeats]
+  );
 
   const { scenes, splitAt } = useScenes();
   /** The scene that starts right before each word, keyed by word id -- where the inline scene markers go. */
@@ -248,6 +253,7 @@ export function TranscriptPanel() {
                           const selected = selectedWordIds.includes(word.id);
                           const active = currentTime >= word.start && currentTime < word.end;
                           const filler = fillerWordIdSet.has(word.id);
+                          const repeat = repeatWordIdSet.has(word.id);
                           const matchesSearch =
                             query.trim().length > 0 &&
                             word.text.toLowerCase().includes(query.trim().toLowerCase());
@@ -280,7 +286,7 @@ export function TranscriptPanel() {
                                   seek(word.start);
                                   handleWordClick(word.id, e);
                                 }}
-                                title={cut ? "Click to restore" : undefined}
+                                title={cut ? "Click to restore" : repeat ? "Repeated take: said again nearby" : undefined}
                                 className={[
                                   "cursor-pointer rounded px-0.5 transition-colors",
                                   cut
@@ -291,6 +297,7 @@ export function TranscriptPanel() {
                                   filler && !cut
                                     ? "underline decoration-dotted decoration-muted-foreground underline-offset-4"
                                     : "",
+                                  repeat && !cut ? "bg-destructive/15" : "",
                                   matchesSearch ? "ring-1 ring-accent/70" : "",
                                 ].join(" ")}
                               >

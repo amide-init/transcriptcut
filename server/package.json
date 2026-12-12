@@ -12,6 +12,9 @@
     "db:migrate": "prisma migrate dev"
   },
   "dependencies": {
+    "@langchain/core": "^1.5.4",
+    "@langchain/langgraph": "^1.7.9",
+    "@langchain/openai": "^1.8.8",
     "@prisma/adapter-libsql": "^7.10.0",
     "@prisma/client": "^7.10.0",
     "@transcriptcut/shared": "workspace:*",
