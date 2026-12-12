@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detectFillerWords } from "@/lib/ai/filler-words";
+import { batchCandidates, detectFillerWords, findFillerCandidates } from "@/lib/ai/filler-words";
 import type { Transcript, TranscriptWord } from "@transcriptcut/shared/types/transcript";
 
 function word(id: string, text: string): TranscriptWord {
@@ -34,5 +34,35 @@ describe("detectFillerWords (deterministic 'always filler' path only)", () => {
     const words = [word("1", "Hello"), word("2", "world")];
     const ids = await detectFillerWords(transcript(words, "Hello world"));
     expect(ids).toEqual([]);
+  });
+});
+
+function words(...texts: string[]): TranscriptWord[] {
+  return texts.map((t, i) => word(String(i + 1), t));
+}
+
+describe("findFillerCandidates", () => {
+  it("sends okay/ok to the model in any case and punctuation", () => {
+    const { candidates } = findFillerCandidates(transcript(words("Okay,", "so", "OK.", "okay"), ""));
+    expect(candidates.map((c) => c.wordIds)).toEqual([["1"], ["3"], ["4"]]);
+  });
+
+  it("treats 'I suppose' as one candidate, not 'I' plus a lone 'suppose'", () => {
+    const { candidates } = findFillerCandidates(transcript(words("that's,", "I", "suppose,", "it"), ""));
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0].wordIds).toEqual(["2", "3"]);
+  });
+
+  it("still sends a lone 'suppose' but never 'supposed'", () => {
+    const { candidates } = findFillerCandidates(transcript(words("suppose", "we're", "supposed", "to"), ""));
+    expect(candidates.map((c) => c.wordIds)).toEqual([["1"]]);
+  });
+
+  it("gives every candidate a unique key across batches", () => {
+    const many = Array.from({ length: 200 }, () => "okay");
+    const { candidates } = findFillerCandidates(transcript(words(...many), ""));
+    const batches = batchCandidates(candidates);
+    expect(batches.map((b) => b.length)).toEqual([80, 80, 40]);
+    expect(new Set(batches.flat().map((c) => c.key)).size).toBe(200);
   });
 });
