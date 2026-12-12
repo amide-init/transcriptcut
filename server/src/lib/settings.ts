@@ -38,5 +38,20 @@ export function writeSettings(settings: Settings): void {
  * someone actually submits the setup form.
  */
 export function getOpenAiApiKey(): string | undefined {
-  return readSettings().openaiApiKey ?? process.env.OPENAI_API_KEY;
+  return readSettings().openaiApiKey ?? envApiKey();
+}
+
+/** The value .env.example ships with. */
+export const PLACEHOLDER_OPENAI_KEY = "sk-...";
+
+/**
+ * The root .env's key, if it's a real one. Someone who copies
+ * .env.example and never edits it would otherwise skip the setup screen
+ * and only find out from an opaque 401 on their first transcription.
+ * (A settings.json key needs no such check: it's tested against OpenAI
+ * before it's saved.)
+ */
+function envApiKey(): string | undefined {
+  const key = process.env.OPENAI_API_KEY?.trim();
+  return key && key !== PLACEHOLDER_OPENAI_KEY ? key : undefined;
 }
