@@ -9,9 +9,11 @@ hero:
     press Backspace, and that part of the video is gone. Then get clean
     audio, chapters, show notes and Shorts from the same project. Free,
     open source, and it runs on your own machine.
+  # The hero shows the promo video from YouTube (.vitepress/theme/HeroVideo.vue);
+  # this image keeps the hero's image column and is its thumbnail.
   image:
-    src: /screenshots/hero.png
-    alt: transcriptcut editor showing video, transcript, and timeline
+    src: /promo-poster.jpg
+    alt: transcriptcut promo video
   actions:
     - theme: brand
       text: Get Started
@@ -125,13 +127,13 @@ not "somewhere in that sentence". See
 
 <style>
 /* The default hero image slot is sized/masked for a small square logo.
-   transcriptcut's hero image is a real UI screenshot, so give it room
-   and drop the circular glow behind it. */
+   transcriptcut's hero is the promo video (HeroVideo.vue), so give it
+   room and drop the circular glow behind it. */
 .VPHero .image {
   /* Default negative margins are calibrated to the old fixed-height
      logo slot; with a full-width screenshot (much taller) they pull
      the image up into the heading text instead. */
-  margin: 24px 0 0 !important;
+  margin: 24px 0 16px !important;
 }
 @media (min-width: 960px) {
   .VPHero .image {
