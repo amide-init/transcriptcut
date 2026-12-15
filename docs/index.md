@@ -5,11 +5,10 @@ hero:
   name: transcriptcut
   text: Edit video by editing its transcript
   tagline: >-
-    Built for video podcasts. Delete a sentence in the transcript and the
-    matching cut lands on the timeline, then get podcast-ready audio,
-    speaker labels, chapters, show notes and Shorts from the same project.
-    Local-first and open source: no cloud account, just your own OpenAI
-    API key.
+    If you can edit a document, you can edit your podcast. Select words,
+    press Backspace, and that part of the video is gone. Then get clean
+    audio, chapters, show notes and Shorts from the same project. Free,
+    open source, and it runs on your own machine.
   image:
     src: /screenshots/hero.png
     alt: transcriptcut editor showing video, transcript, and timeline
@@ -29,17 +28,23 @@ hero:
 
 features:
   - icon: 📝
-    title: Transcript-first editing
+    title: Edit it like a doc
     details: >-
-      Select and delete text in the transcript and the corresponding
-      section of the video is cut — reflected on the timeline and skipped
-      during playback, with full undo/redo.
+      Click, select, Backspace. The transcript reads in paragraphs, cut
+      text folds out of the way, and long pauses show right in the text.
+      Every cut is exact to the word, with full undo.
+  - icon: ✨
+    title: One-click cleanup
+    details: >-
+      Find filler words, stutters, long pauses, repeated takes, and
+      "sorry, let me say that again" moments. Review each suggestion,
+      or remove them all at once. Nothing is cut until you say so.
   - icon: 🎙️
     title: Made for long, multi-speaker episodes
     details: >-
-      Multi-GB uploads, background transcription in chunks with progress,
-      a 720p editing proxy, and speaker detection with one-click rename
-      and "cut everything this person said".
+      Multi-GB uploads, or several recordings joined in order. Background
+      transcription with progress, a smooth 720p editing proxy, and speaker
+      detection with one-click rename.
   - icon: 🔊
     title: Podcast-ready audio
     details: >-
@@ -50,8 +55,8 @@ features:
     title: Chapters, show notes, MP3
     details: >-
       AI chapters built into every MP4 and MP3 export and copyable as
-      YouTube timestamps, editable show notes and title ideas, TXT/Markdown
-      transcripts, and MP3/WAV export for your feed.
+      YouTube timestamps, editable show notes and title ideas, and an
+      export speed control (up to 2×, pitch kept) for a snappier episode.
   - icon: 📱
     title: Shorts from the same edit
     details: >-
@@ -61,27 +66,26 @@ features:
   - icon: 🎯
     title: Scoped AI actions, not a chat bar
     details: >-
-      Every AI step is a specific button: filler words, speakers,
-      chapters, show notes, highlights. Models return text and sentence
-      picks, never timestamps or edits. No open-ended "ask the AI to edit
-      this" field — see why in the Guide.
+      Every AI step is a button you press. Models only point at words
+      and sentences; the times always come from the transcript, and every
+      pick is checked. No open-ended "ask the AI to edit this" box.
   - icon: 🖥️
     title: Runs entirely on your machine
     details: >-
-      SQLite via Prisma, local filesystem storage, FFmpeg as a child
-      process. The only external calls are to OpenAI, for transcription
-      and the AI buttons — never for storage.
+      Your videos stay on your disk. SQLite, local files and FFmpeg do
+      the work. The only outside calls go to OpenAI, with your own key,
+      for transcription and the AI buttons.
   - icon: 🎞️
     title: Zoomable timeline + waveform
     details: >-
       Frame thumbnails and a live waveform that get denser as you zoom in,
       not just stretched pixels.
   - icon: 🎨
-    title: Filters, properties, captions, elements
+    title: Captions that match the preview
     details: >-
-      Color presets, manual color adjustment sliders, karaoke-style
-      captions, and a logo/watermark overlay — all previewed live and
-      baked into the final export.
+      A dozen caption presets, word-by-word highlights, color filters and
+      a logo overlay. The fonts ship with the app, so what you see is
+      exactly what you export.
   - icon: 🔒
     title: No accounts, by design
     details: >-
@@ -90,31 +94,31 @@ features:
       exposing it beyond your own machine.
 ---
 
-## Why transcript-first?
+## Why edit the transcript?
 
-Traditional video editors make you scrub a timeline to find the part you
-want to cut. transcriptcut inverts that: the transcript **is** the
-editing surface. Read the words, delete the ones you don't want, and the
-video updates underneath you.
+Most video editors make you scrub back and forth on a timeline to find
+the bit you want to cut. transcriptcut flips that around. Just read
+what was said, delete what you don't want, and the video follows.
 
 ```text
-Transcript:  Hello everyone [DELETE] um basically [/DELETE] today we are learning AI.
+Transcript:  Hello everyone, um basically today we are learning AI.
+                             ‾‾‾‾‾‾‾‾‾‾‾‾ you delete this
                                   ↓
-Timeline:    a cut is created at the exact word-level timestamps of the deleted span
+Timeline:    a cut lands exactly where "um" starts and "basically" ends
 ```
 
-Word-level timestamps (from Whisper) make this mapping exact, not
-approximate — see [Editing Workflow](/guide/editing-workflow) for how it
-works end to end.
+Every word carries its own timestamp from Whisper, so cuts are exact,
+not "somewhere in that sentence". See
+[Editing Workflow](/guide/editing-workflow) for the details.
 
 <div class="vp-doc" style="margin-top: 2rem;">
 
-## Filler-word detection, in the same view
+## Cleanup suggestions, right in the transcript
 
 </div>
 
 <a href="/screenshots" style="display:block;margin-top:1rem;">
-  <img src="/screenshots/ai-tools-panel.png" alt="AI tools panel with Find filler words and Find long pauses, flagged words underlined in the transcript" style="width:100%;border-radius:12px;border:1px solid var(--vp-c-divider);box-shadow:var(--vp-shadow-3);"/>
+  <img src="/screenshots/ai-tools-panel.png" alt="AI tools panel with cleanup suggestions, flagged words highlighted in the transcript" style="width:100%;border-radius:12px;border:1px solid var(--vp-c-divider);box-shadow:var(--vp-shadow-3);"/>
 </a>
 
 <p style="margin-top:0.75rem;"><a href="/screenshots">See more screenshots →</a></p>

@@ -1,79 +1,111 @@
 # Editing Workflow
 
-The transcript is the primary editing interface. This page covers how a
-transcript edit becomes a video cut, and how undo/redo works underneath.
+In transcriptcut, the transcript **is** your editor. If you can edit a
+document, you already know how to edit your video. Select words, press
+Backspace, and that part of the video is gone.
 
-## Word-level timestamps
+## Editing the transcript
 
-Every word in the transcript carries its own start/end timestamp,
-produced by Whisper at transcription time:
+The transcript reads like a document, split into paragraphs with each
+speaker's name above their part.
+
+- **Click** anywhere to place a cursor.
+- **Select** text by dragging, double-clicking a word, or holding
+  **Shift** with the arrow keys.
+- Press **Backspace** or **Delete** to cut it.
+- Press **Esc** to clear the selection.
+
+You can't type new words, since there's no way to make someone say
+something they didn't. Every keystroke that would change the text is
+blocked, so the only thing you can do is cut. That makes it hard to
+break anything by accident.
+
+### Seeing what you've cut
+
+- Cut words stay in place with a strike-through, so you can still read
+  around them. **Click a cut word to restore it.**
+- Longer cuts (4 words or more) fold into a small **"⋯ N words deleted"**
+  chip to keep the text tidy. Click it to expand.
+- Want a clean read of the final edit? Use the **Hide deleted text**
+  button at the top of the transcript.
+
+### Pauses, inline
+
+Any pause of a second or more shows up in the text as a little
+**⏸ 2.4s** marker. Click it to shorten that pause to a natural 0.3
+seconds, with no need to hunt for it on the timeline.
+
+### Whole sentences and scenes
+
+Hover a sentence for quick buttons to **delete** or **restore** the whole
+sentence, or to **start a new scene** there.
+
+### It follows along
+
+While the video plays, the transcript scrolls to keep the paragraph
+being spoken in view. Scroll away by hand and it leaves you alone for a
+few seconds. Click a paragraph's timestamp to jump the video there.
+
+Use the 🔍 button to **search** the transcript.
+
+## How a deleted word becomes a cut
+
+Every word in the transcript has its own start and end time, from Whisper:
 
 ```json
-{
-  "text": "Hello everyone",
-  "start": 10.42,
-  "end": 11.92,
-  "words": [
-    { "text": "Hello", "start": 10.42, "end": 10.91 },
-    { "text": "everyone", "start": 10.95, "end": 11.92 }
-  ]
-}
+{ "text": "basically", "start": 12.75, "end": 13.31 }
 ```
 
-This granularity is what makes transcript edits map accurately to video
-timestamps — a deletion doesn't need to round to the nearest sentence.
-
-## Transcript deletion → video cut
+So when you delete "um basically" from:
 
 ```text
-Deleted words → find start/end timestamps → create cut operation
-             → update timeline → preview video
+Hello everyone, um basically today we are learning AI.
 ```
 
-For example, deleting "um basically" from:
-
-```text
-Hello everyone [DELETE] um basically [/DELETE] today we are learning AI.
-```
-
-where `um` spans `12.42–12.71` and `basically` spans `12.75–13.31`,
-produces:
+transcriptcut looks up the times of the words you selected and creates
+one cut:
 
 ```json
 { "type": "cut", "start": 12.42, "end": 13.31 }
 ```
 
-The cut is applied to the timeline immediately — it's reflected as a gap
-on the timeline and skipped during playback, with a short crossfade
-across the splice point rather than a hard cut, so the audio doesn't pop.
+It's exact, with no rounding to the nearest sentence. The cut shows up
+on the timeline straight away and is skipped during playback, with a
+tiny crossfade at the join so the audio doesn't pop.
 
-## Supported transcript actions
+## Undo, redo, restore
 
-- Select and delete arbitrary text
-- Delete a whole sentence
-- Delete a whole transcript segment
-- Jump from transcript position → video timestamp
-- Jump from video playhead → transcript position
+- **⌘Z** undoes, and **⇧⌘Z** redoes. The buttons above the timeline do
+  the same.
+- Big actions are **one step**: "Remove all" filler words, cutting
+  everything one speaker said, or applying suggested scenes all undo in
+  one go.
+- You can also **restore one specific cut** (a word, a sentence) by
+  clicking it, without undoing everything after it.
 
-## Undo, redo, and restoring a specific cut
+Your original video file is never touched. Cuts are just a list of which
+parts to play, and every export is rendered fresh from the original. See
+[Architecture](/guide/architecture) for how that works.
 
-Every edit is represented as an operation, applied in sequence. Undo
-(**⌘Z**, or the button above the timeline) reverts the latest step; redo
-(**⇧⌘Z**) re-applies it. A step can hold many operations: removing every
-filler word, cutting everything one speaker said, or applying suggested
-scenes each undo in one go, and renaming a scene or restoring a cut can
-be undone too. Beyond plain undo, you can also restore one specific
-previously-cut word, segment, or sentence directly — without having to
-undo everything after it.
+## Timeline
 
-The original uploaded video is never mutated for any of this — cuts are
-timeline state (which source ranges map to which timeline ranges), not
-edits to the underlying file. See [Architecture](/guide/architecture) for
-the `Track`/`Clip` model this is built on.
+Under the video, the timeline shows frame thumbnails and a live
+waveform. Zoom in and both get more detailed, not just stretched, which
+helps when you're looking for the exact spot by eye or by ear.
 
-## Timeline view
+## Let the AI do the tedious part
 
-Alongside the transcript, the timeline shows zoomable frame thumbnails
-and a live-updating waveform. Both get denser (more thumbnails, more
-waveform detail) as you zoom in, rather than just stretching existing
-pixels — useful for finding a precise cut point by ear or by eye.
+Going through an hour for every "um" is nobody's idea of fun. The
+**AI tools** tab finds filler words, long pauses, repeated takes and
+mistakes for you to review, and each paragraph has its own ✨ button.
+See [AI-Assisted Editing](/guide/ai-editing).
+
+## Keyboard shortcuts
+
+| Key | Does |
+| --- | --- |
+| **Backspace / Delete** | Cut the selection (in the transcript) |
+| **Esc** | Clear the selection |
+| **⌘Z / ⇧⌘Z** | Undo / redo |
+| **S** | Split a scene at the playhead |
+| **/** | Start a new scene right before the selected word |

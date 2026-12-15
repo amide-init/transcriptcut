@@ -1,17 +1,23 @@
 # Podcast Workflow
 
-transcriptcut is built around video podcasts: long, multi-speaker
-recordings that need clean audio, show notes and chapters for publishing,
-and short vertical clips for promotion. This page walks through that
-workflow from raw recording to episode + Shorts.
+transcriptcut was made for video podcasts: long conversations with a
+few people, that need clean audio, chapters and show notes, and a few
+vertical clips to promote the episode. This page walks you through it,
+from raw recording to a finished episode and Shorts.
 
-Every AI step below is an explicit button you press. Nothing runs on its
-own, and AI output never edits your project without you reviewing it
-(see [AI-Assisted Editing](/guide/ai-editing)).
+Every AI step below is a button you press. Nothing runs on its own, and
+the AI never changes your project without you reviewing it first (see
+[AI-Assisted Editing](/guide/ai-editing)).
 
-## 1. Upload a long episode
+## 1. Upload your recording
 
-Upload the recording from **New project**. Long episodes are fine:
+Start a **New project** and drop in your video. Long episodes are fine.
+
+- **Recorded in several files?** Choose them all at once. Put them in
+  order with the ↑ ↓ arrows, and transcriptcut joins them into one
+  video before transcribing (up to 20 files). Files from the same camera
+  or app are joined instantly with no quality loss. Mixed files are
+  re-encoded to match the first one.
 
 - **Uploads up to 10 GB** by default (set `MAX_UPLOAD_MB` in
   `.env` to change it). The file streams straight to disk, so size
@@ -29,9 +35,12 @@ Upload the recording from **New project**. Long episodes are fine:
 
 ## 2. Edit by editing the transcript
 
-Cut by deleting words, sentences or segments, and use **AI tools → Find
-filler words / Find long pauses** for one-click cleanup. See
-[Editing Workflow](/guide/editing-workflow).
+Select text and press Backspace, just like a document. Then let the
+**AI tools** tab do the tedious part. **Clean up all** finds filler
+words, stutters, long pauses, repeated takes, and mistakes like "sorry,
+let me start that again". You review each one before anything is cut.
+See [Editing Workflow](/guide/editing-workflow) and
+[AI-Assisted Editing](/guide/ai-editing).
 
 ## 3. Label speakers
 
@@ -91,18 +100,38 @@ The **Publish** tab prepares everything around the episode:
 - **Transcript.** Download the edited episode as TXT or Markdown, with
   speaker names and timestamps.
 
-Then use the format picker next to **Export**:
+Chapters are stored against the original recording, so cuts you make
+after generating them don't break them: a chapter whose moment you cut
+moves to the next surviving moment.
+
+### Captions
+
+The **Captions** tab burns captions into your MP4. Pick one of a dozen
+presets (Classic, Clean, Karaoke, Neon, Cinema…) or tune the font, size,
+outline, background box and word-by-word highlight yourself. What you
+see in the preview is what you get in the export: the fonts ship with
+the app, so they match exactly. Need a subtitle file instead? Download
+**SRT** or **VTT** from the same tab.
+
+## 7. Export
+
+Use the pickers next to **Export**:
 
 - **MP4 video** for YouTube and video podcasts.
 - **MP3 audio** (192 kbps, 44.1 kHz) for your podcast feed.
 - **WAV audio** for further mastering elsewhere (WAV can't hold
   chapters).
 
-Chapters are stored against the original recording, so cuts you make
-after generating them don't break them: a chapter whose moment you cut
-moves to the next surviving moment.
+**Want it a little snappier?** The speed picker plays the whole export
+faster, from 1× up to 2× in small steps, without the chipmunk voice
+(pitch is kept). Chapters, subtitle files and transcript timestamps are
+adjusted to match. You keep editing at normal speed. The player's own
+speed button lets you hear what it'll sound like.
 
-## 7. Make Shorts
+While it renders, the Export button shows progress and roughly how long
+is left.
+
+## 8. Make Shorts
 
 The **Clips** tab turns the episode into short vertical clips:
 
@@ -110,7 +139,7 @@ The **Clips** tab turns the episode into short vertical clips:
   (15–90 seconds), each with a title and a one-line reason: moments that
   open with a hook, hold one complete thought, and end when it lands.
 - **Clip from transcript selection** makes your own: select words in the
-  transcript (shift-click for a range), then click the button.
+  transcript (drag, or Shift+arrows), then click the button.
 - For each clip, choose **9:16**, **1:1** or **16:9**, slide the **crop
   position** (outlined live on the video), and toggle captions.
 - **Render clip** makes a 1080×1920 (for 9:16) MP4 with big word-by-word
@@ -130,6 +159,7 @@ key, and each one is a button you press:
 | --- | --- |
 | Transcription | `whisper-1` (OpenAI lists it at $0.006 per minute, about $0.36 per hour of audio) |
 | Speaker detection | `gpt-4o-transcribe-diarize` |
+| Cleanup (filler words, pauses, repeats, mistakes) | `gpt-6-luna` |
 | Chapters, show notes, scene suggestions | `gpt-4o-mini` |
 | Find highlights | `gpt-5.6-luna` |
 
