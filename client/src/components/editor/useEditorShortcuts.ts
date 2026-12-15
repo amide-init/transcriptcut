@@ -4,16 +4,25 @@ import { useTimelineStore } from "@/stores/timeline-store";
 import { useTranscriptStore } from "@/stores/transcript-store";
 import { useScenes } from "@/lib/timeline/useScenes";
 import { gapBefore } from "@/lib/timeline/scenes";
+import { deleteAtCaret, deleteSelection } from "@/lib/transcript/edit-actions";
+
+/** The transcript's own text surface: editable for the cursor and selection, but its keys are ours. */
+function inTranscript(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && target.closest("[data-transcript-editor]") !== null;
+}
 
 function isTyping(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
-  return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
+  if (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return true;
+  return target.isContentEditable && !inTranscript(target);
 }
 
 /**
  * Editor-wide keys: S splits a scene at the playhead, / splits right
  * before the transcript's cursor word (or at the playhead with no cursor),
- * Cmd/Ctrl+Z undoes, Shift+Cmd/Ctrl+Z redoes.
+ * Cmd/Ctrl+Z undoes, Shift+Cmd/Ctrl+Z redoes. In the transcript,
+ * Backspace/Delete cut the selection (or the word beside the cursor) and
+ * Esc clears it; the cursor itself moves natively (it's contenteditable).
  */
 export function useEditorShortcuts() {
   const undo = useTimelineStore((s) => s.undo);
@@ -40,6 +49,15 @@ export function useEditorShortcuts() {
         splitAt(word ? gapBefore(word.start, words) : usePlayerStore.getState().currentTime);
         setCaret(null);
         clearSelection();
+      } else if (!mod && (e.key === "Backspace" || e.key === "Delete") && inTranscript(e.target)) {
+        // Like a document: cut the selection, or the word beside the cursor.
+        e.preventDefault();
+        if (!deleteSelection()) deleteAtCaret(e.key === "Backspace" ? "backward" : "forward");
+      } else if (e.key === "Escape" && inTranscript(e.target)) {
+        window.getSelection()?.removeAllRanges();
+        const { clearSelection, setCaret } = useTranscriptStore.getState();
+        clearSelection();
+        setCaret(null);
       }
     };
     document.addEventListener("keydown", onKeyDown);

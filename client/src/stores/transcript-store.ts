@@ -1,11 +1,16 @@
 import { create } from "zustand";
 import type { Transcript } from "@transcriptcut/shared/types/transcript";
-import type { CleanupPause, CleanupRepeat } from "@transcriptcut/shared/types/cleanup";
+import type { CleanupPause, CleanupRepeat, CleanupSpan } from "@transcriptcut/shared/types/cleanup";
 
 type TranscriptStore = {
   transcript: Transcript | null;
-  /** ids of words currently selected for deletion, in click order */
+  /**
+   * The selected words, always one contiguous run in transcript order
+   * (a drag, a shift-click or shift+arrows). Deleting it is one cut.
+   */
   selectedWordIds: string[];
+  /** Where the selection started: shift-click and shift+arrows extend from here. */
+  selectionAnchorId: string | null;
   /** The last word clicked: pressing "/" starts a new scene right before it (useEditorShortcuts). */
   caretWordId: string | null;
   /** ids of words flagged as filler by the last detection pass */
@@ -15,9 +20,11 @@ type TranscriptStore = {
   silenceGaps: CleanupPause[] | null;
   /** Repeated takes the cleanup agent proposed cutting on the last "Find repeats", null = not run yet. */
   repeats: CleanupRepeat[] | null;
+  /** Mistakes, recording talk and swearing the cleanup agent proposed cutting, null = not run yet. */
+  unwanted: CleanupSpan[] | null;
 
   setTranscript: (transcript: Transcript | null) => void;
-  toggleWordSelection: (wordId: string) => void;
+  /** Selects every word from the anchor `fromWordId` to `toWordId`, inclusive. */
   selectWordRange: (fromWordId: string, toWordId: string) => void;
   clearSelection: () => void;
   setCaret: (wordId: string | null) => void;
@@ -25,6 +32,7 @@ type TranscriptStore = {
   setDetectingFillerWords: (detecting: boolean) => void;
   setSilenceGaps: (gaps: CleanupPause[] | null) => void;
   setRepeats: (repeats: CleanupRepeat[] | null) => void;
+  setUnwanted: (unwanted: CleanupSpan[] | null) => void;
   /** Local-only update; persisting to the backend is the caller's job (see TranscriptPanel). */
   setSegmentSpeaker: (segmentId: string, speaker: string | null) => void;
 };
@@ -32,21 +40,16 @@ type TranscriptStore = {
 export const useTranscriptStore = create<TranscriptStore>((set, get) => ({
   transcript: null,
   selectedWordIds: [],
+  selectionAnchorId: null,
   caretWordId: null,
   fillerWordIds: [],
   detectingFillerWords: false,
   silenceGaps: null,
   repeats: null,
+  unwanted: null,
 
   setTranscript: (transcript) =>
-    set({ transcript, selectedWordIds: [], caretWordId: null, fillerWordIds: [], silenceGaps: null, repeats: null }),
-
-  toggleWordSelection: (wordId) =>
-    set((s) => ({
-      selectedWordIds: s.selectedWordIds.includes(wordId)
-        ? s.selectedWordIds.filter((id) => id !== wordId)
-        : [...s.selectedWordIds, wordId],
-    })),
+    set({ transcript, selectedWordIds: [], selectionAnchorId: null, caretWordId: null, fillerWordIds: [], silenceGaps: null, repeats: null, unwanted: null }),
 
   selectWordRange: (fromWordId, toWordId) => {
     const { transcript } = get();
@@ -56,16 +59,17 @@ export const useTranscriptStore = create<TranscriptStore>((set, get) => ({
     const toIdx = allWords.findIndex((w) => w.id === toWordId);
     if (fromIdx === -1 || toIdx === -1) return;
     const [lo, hi] = fromIdx <= toIdx ? [fromIdx, toIdx] : [toIdx, fromIdx];
-    set({ selectedWordIds: allWords.slice(lo, hi + 1).map((w) => w.id) });
+    set({ selectedWordIds: allWords.slice(lo, hi + 1).map((w) => w.id), selectionAnchorId: fromWordId });
   },
 
-  clearSelection: () => set({ selectedWordIds: [] }),
+  clearSelection: () => set({ selectedWordIds: [], selectionAnchorId: null }),
   setCaret: (caretWordId) => set({ caretWordId }),
 
   setFillerWordIds: (fillerWordIds) => set({ fillerWordIds }),
   setDetectingFillerWords: (detectingFillerWords) => set({ detectingFillerWords }),
   setSilenceGaps: (silenceGaps) => set({ silenceGaps }),
   setRepeats: (repeats) => set({ repeats }),
+  setUnwanted: (unwanted) => set({ unwanted }),
 
   setSegmentSpeaker: (segmentId, speaker) =>
     set((s) => {
