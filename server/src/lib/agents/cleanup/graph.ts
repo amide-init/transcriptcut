@@ -7,6 +7,9 @@ import type { TranscriptSegment, TranscriptWord } from "@transcriptcut/shared/ty
 import type { CutOperation } from "@transcriptcut/shared/types/edit-operation";
 import {
   REPEAT_WINDOW_SECONDS,
+  UNWANTED_CATEGORIES,
+  type CleanupRange,
+  type CleanupSpan,
   type CleanupPause,
   type CleanupRepeat,
   type CleanupResult,
@@ -15,15 +18,24 @@ import {
 import { findPauseCandidates, judgeInBatches, liveWords, type PauseCandidate } from "./candidates";
 import { validFillerWordIds, validPauses, type PauseVerdict } from "./validate";
 import { liveSentences, mergeRepeatGroups, repeatWindows, type LiveSentence, type RepeatGroup } from "./repeats";
+import {
+  batchParagraphs,
+  formatParagraphs,
+  unwantedParagraphs,
+  validUnwanted,
+  type UnwantedParagraph,
+  type UnwantedPick,
+} from "./unwanted";
 
 /**
  * The cleanup agent: finds filler words, long pauses and repeated takes to
  * cut, for the "Find filler words", "Find long pauses" and "Find repeats"
  * buttons.
  *
- *   START -> discoverHabits -> scan -> judgeFillers --> validate -> END
- *                                  |-> judgePauses  -/
- *                                  \-> judgeRepeats -/
+ *   START -> discoverHabits -> scan -> judgeFillers  --> validate -> END
+ *                                  |-> judgePauses   -/
+ *                                  |-> judgeRepeats  -/
+ *                                  \-> judgeUnwanted -/
  *
  * Agents reason, tools execute (claude.md section 6): the model nodes
  * (discoverHabits, judgeFillers, judgePauses, judgeRepeats) only name words
@@ -53,6 +65,10 @@ const CleanupState = Annotation.Root({
   words: Annotation<TranscriptWord[]>,
   cuts: Annotation<CutOperation[]>,
   tasks: Annotation<CleanupTask[]>,
+  /** Silences measured on the speech track, for pauses word timings hide. */
+  audioSilences: Annotation<{ start: number; end: number }[]>,
+  /** Only look here (a paragraph's "Clean up" button); unset = the whole transcript. */
+  range: Annotation<CleanupRange | undefined>,
   // Built along the way
   habitPhrases: Annotation<string[][]>,
   alwaysFillerIds: Annotation<string[]>,
@@ -62,6 +78,8 @@ const CleanupState = Annotation.Root({
   pauseVerdicts: Annotation<PauseVerdict[]>,
   sentences: Annotation<LiveSentence[]>,
   repeatGroups: Annotation<RepeatGroup[]>,
+  unwantedParagraphs: Annotation<UnwantedParagraph[]>,
+  unwantedPicks: Annotation<UnwantedPick[]>,
   // Output
   result: Annotation<CleanupResult>,
 });
@@ -82,7 +100,8 @@ const habitsSchema = z.object({ habitPhrases: z.array(z.string()) });
 
 /** Asks for this speaker's own verbal tics, so the scan isn't limited to a fixed list. */
 async function discoverHabits(state: State): Promise<Partial<State>> {
-  if (!wants(state, "fillers")) return { habitPhrases: [] };
+  // A one-paragraph run stays quick: habits need the whole transcript to show.
+  if (!wants(state, "fillers") || state.range) return { habitPhrases: [] };
   const live = liveWords(state.words, state.cuts);
   if (live.length === 0) return { habitPhrases: [] };
 
@@ -100,15 +119,28 @@ async function discoverHabits(state: State): Promise<Partial<State>> {
 
 // --- scan (code) ------------------------------------------------------------
 
+/** Whether [start, end) is inside the run's range, if it has one. */
+function inRange(state: State, start: number, end: number): boolean {
+  return !state.range || (start < state.range.end && end > state.range.start);
+}
+
 function scan(state: State): Partial<State> {
+  const live = liveWords(state.words, state.cuts).filter((w) => inRange(state, w.start, w.end));
   const fillers = wants(state, "fillers")
-    ? findFillerCandidates(liveWords(state.words, state.cuts), state.habitPhrases)
+    ? findFillerCandidates(live, state.habitPhrases)
     : { alwaysFillerIds: [], candidates: [] };
   return {
     alwaysFillerIds: fillers.alwaysFillerIds,
     fillerCandidates: fillers.candidates,
-    pauseCandidates: wants(state, "pauses") ? findPauseCandidates(state.words, state.cuts) : [],
-    sentences: wants(state, "repeats") ? liveSentences(state.segments, state.cuts) : [],
+    pauseCandidates: wants(state, "pauses")
+      ? findPauseCandidates(state.words, state.cuts, undefined, state.audioSilences ?? []).filter((p) =>
+          inRange(state, p.start, p.end)
+        )
+      : [],
+    sentences: wants(state, "repeats")
+      ? liveSentences(state.segments, state.cuts).filter((s) => inRange(state, s.start, s.end))
+      : [],
+    unwantedParagraphs: wants(state, "unwanted") ? unwantedParagraphs(state.segments, state.cuts, state.range) : [],
   };
 }
 
@@ -124,14 +156,14 @@ async function judgeFillers(state: State): Promise<Partial<State>> {
       .invoke([
         [
           "system",
-          "You identify filler words and disfluencies in a spoken-word transcript that can be deleted without changing its meaning. Each candidate shows the word/phrase in question marked with [[double brackets]] inside its local context; judge only that marked span in its own context. Only flag genuine fillers. Never flag a candidate that carries real meaning: 'like' as a verb ('I really [[like]] how it turned out') or a comparison ('it looks [[like]] rain'); 'you know' introducing a real fact; 'basically' meaningfully summarizing; 'actually'/'literally' for genuine emphasis or correction. 'Okay'/'ok' is filler when it is a verbal tic: opening or transitioning ('[[Okay]], so today we...'), or repeated ('okay [[okay]]'); keep it when it means something: a predicate or question ('is that [[okay]]?', 'it's [[okay]]'), or a real answer agreeing to something. 'I suppose' is filler when it is an empty hedge ('and that's, [[I suppose]], the main point'); keep 'suppose' when it introduces a hypothetical ('[[suppose]] we ship it') or is a real statement of belief." +
+          "You identify filler words and disfluencies in a spoken-word transcript that can be deleted without changing its meaning. Each candidate shows the word/phrase in question marked with [[double brackets]] inside its local context; judge only that marked span in its own context. Some candidates are marked as a STUTTER: the speaker said the same word(s) twice in a row ('[[the]] the', '[[so what we]] so what we did'); the marked span is the first take. Flag a stutter when it is a stumble or restart; keep it when the repetition is deliberate emphasis or grammar ('very very', 'no, no', 'that that', 'had had'). Only flag genuine fillers. Never flag a candidate that carries real meaning: 'like' as a verb ('I really [[like]] how it turned out') or a comparison ('it looks [[like]] rain'); 'you know' introducing a real fact; 'basically' meaningfully summarizing; 'actually'/'literally' for genuine emphasis or correction. 'Okay'/'ok' is filler when it is a verbal tic: opening or transitioning ('[[Okay]], so today we...'), or repeated ('okay [[okay]]'); keep it when it means something: a predicate or question ('is that [[okay]]?', 'it's [[okay]]'), or a real answer agreeing to something. 'I suppose' is filler when it is an empty hedge ('and that's, [[I suppose]], the main point'); keep 'suppose' when it introduces a hypothetical ('[[suppose]] we ship it') or is a real statement of belief." +
             (habits.length > 0
               ? ` This speaker also has these habits: ${habits.map((h) => `'${h}'`).join(", ")}. Flag them only where they are the habit, not where they carry meaning.`
               : ""),
         ],
         [
           "human",
-          `Candidates:\n${candidates.map((c) => `${c.key}: ${c.context}`).join("\n")}\n\nList only the keys whose [[marked span]] is a true filler, safe to delete.`,
+          `Candidates:\n${candidates.map((c) => `${c.key}${c.kind === "stutter" ? " (STUTTER)" : ""}: ${c.context}`).join("\n")}\n\nList only the keys whose [[marked span]] is a true filler, safe to delete.`,
         ],
       ]);
     return out.fillerCandidateKeys;
@@ -212,6 +244,49 @@ async function judgeRepeats(state: State): Promise<Partial<State>> {
   return { repeatGroups };
 }
 
+// --- judgeUnwanted (model) ------------------------------------------------
+
+const unwantedSchema = z.object({
+  picks: z.array(
+    z.object({
+      paragraph: z.number().int(),
+      from: z.number().int(),
+      to: z.number().int(),
+      category: z.enum(UNWANTED_CATEGORIES),
+      reason: z.string(),
+    })
+  ),
+});
+
+/**
+ * Reads whole paragraphs, so it can see what a word list can't: an
+ * apology to the recording, the botched words a restart abandons, talk
+ * about the recording itself, swearing. One call per batch of paragraphs.
+ */
+async function judgeUnwanted(state: State): Promise<Partial<State>> {
+  const unwantedPicks = await judgeInBatches(
+    batchParagraphs(state.unwantedParagraphs),
+    async ([paragraphs]) => {
+      const out = await model()
+        .withStructuredOutput(unwantedSchema, { name: "unwanted_spans" })
+        .invoke([
+          [
+            "system",
+            `You are a video editor cleaning up a spoken recording so the finished video sounds clean. You get numbered paragraphs of its transcript, each word numbered as [n]. Point at stretches of words that should not be in the final video:
+- mistake: the speaker apologising for or correcting their own delivery ("sorry, sorry", "oops", "wait, no", "let me say that again", "let me start over", "hang on, let me rephrase"), together with the botched words they abandon right before restarting -- but never the corrected version that follows. Keep a real apology to a person or the audience ("sorry to hear that", "sorry for the late upload").
+- production: talk about making the recording rather than its content ("are we recording?", "can you hear me?", "cut that out", "let me check my notes", "one second", "is this thing on?").
+- profanity: swear words and slurs -- just the word or short phrase, not the sentence around it.
+Leave ordinary filler words (um, uh, like, you know) and a single repeated word ("the the") alone: they are handled separately. Never flag content just because it is weak, off topic or informal. Each pick gives the paragraph number, the first and last word numbers (inclusive), a category and a short reason. When unsure, leave it out. Most paragraphs need nothing; an empty list is the usual answer.`,
+          ],
+          ["human", `Paragraphs:\n\n${formatParagraphs(paragraphs)}`],
+        ]);
+      return out.picks;
+    },
+    1
+  );
+  return { unwantedPicks };
+}
+
 // --- validate (code) --------------------------------------------------------
 
 function validate(state: State): Partial<State> {
@@ -224,7 +299,10 @@ function validate(state: State): Partial<State> {
   const repeats: CleanupRepeat[] | null = wants(state, "repeats")
     ? mergeRepeatGroups(state.sentences, state.repeatGroups ?? [])
     : null;
-  return { result: { fillerWordIds, pauses, repeats, habitPhrases: state.habitPhrases.map((p) => p.join(" ")) } };
+  const unwanted: CleanupSpan[] | null = wants(state, "unwanted")
+    ? validUnwanted(state.unwantedParagraphs, state.unwantedPicks ?? [])
+    : null;
+  return { result: { fillerWordIds, pauses, repeats, unwanted, habitPhrases: state.habitPhrases.map((p) => p.join(" ")) } };
 }
 
 const cleanupGraph = new StateGraph(CleanupState)
@@ -233,6 +311,7 @@ const cleanupGraph = new StateGraph(CleanupState)
   .addNode("judgeFillers", judgeFillers)
   .addNode("judgePauses", judgePauses)
   .addNode("judgeRepeats", judgeRepeats)
+  .addNode("judgeUnwanted", judgeUnwanted)
   .addNode("validate", validate)
   .addEdge(START, "discoverHabits")
   .addEdge("discoverHabits", "scan")
@@ -240,7 +319,8 @@ const cleanupGraph = new StateGraph(CleanupState)
   .addEdge("scan", "judgeFillers")
   .addEdge("scan", "judgePauses")
   .addEdge("scan", "judgeRepeats")
-  .addEdge(["judgeFillers", "judgePauses", "judgeRepeats"], "validate")
+  .addEdge("scan", "judgeUnwanted")
+  .addEdge(["judgeFillers", "judgePauses", "judgeRepeats", "judgeUnwanted"], "validate")
   .addEdge("validate", END)
   .compile();
 
@@ -248,6 +328,8 @@ export async function runCleanupAgent(input: {
   segments: TranscriptSegment[];
   cuts: CutOperation[];
   tasks: CleanupTask[];
+  audioSilences?: { start: number; end: number }[];
+  range?: CleanupRange;
 }): Promise<CleanupResult> {
   const state = await cleanupGraph.invoke({ ...input, words: input.segments.flatMap((s) => s.words) });
   return state.result;

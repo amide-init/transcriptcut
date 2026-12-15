@@ -65,6 +65,9 @@ export function groupWordsIntoSegments(
   });
 }
 
+/** A verbatim, disfluent style sample for Whisper's prompt (see transcribeFile). */
+export const DISFLUENT_PROMPT = "Umm, so, uh, I was like, you know, thinking -- I mean, hmm, the the thing is, uh, yeah.";
+
 /**
  * Transcribes a video/audio file with word-level timestamps via OpenAI Whisper,
  * and groups the words into sentence-like segments.
@@ -73,6 +76,10 @@ export async function transcribeFile(file: File): Promise<Transcript> {
   const response = (await getOpenAI().audio.transcriptions.create({
     file,
     model: "whisper-1",
+    // Whisper copies the style of its prompt. Without one it writes clean
+    // prose and drops most "um"/"uh" -- words the filler cleanup then can't
+    // find, so they stay in the video, hidden inside a neighbour's timing.
+    prompt: DISFLUENT_PROMPT,
     response_format: "verbose_json",
     timestamp_granularities: ["word", "segment"],
   })) as unknown as WhisperVerboseResponse;

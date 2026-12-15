@@ -6,6 +6,28 @@ function words(...texts: string[]): TranscriptWord[] {
   return texts.map((text, i) => ({ id: String(i + 1), text, start: i, end: i + 0.5 }));
 }
 
+describe("stutters and restarts", () => {
+  it("sends the first take of a repeated word as a stutter", () => {
+    const { candidates } = findFillerCandidates(words("the", "the", "plan"));
+    expect(candidates).toEqual([expect.objectContaining({ kind: "stutter", wordIds: ["1"] })]);
+  });
+
+  it("finds a restarted phrase, longest first, and only its first take", () => {
+    const { candidates } = findFillerCandidates(words("so", "what", "we", "so", "what", "we", "did"));
+    expect(candidates.map((c) => [c.kind, c.wordIds])).toEqual([["stutter", ["1", "2", "3"]]]);
+  });
+
+  it("ignores a repeat that starts again too late to be a stumble", () => {
+    const late = words("we", "tried", "we", "tried").map((w, i) => (i >= 2 ? { ...w, start: w.start + 10, end: w.end + 10 } : w));
+    expect(findFillerCandidates(late).candidates).toEqual([]);
+  });
+
+  it("compares words without case or punctuation", () => {
+    const { candidates } = findFillerCandidates(words("I,", "I", "think"));
+    expect(candidates.map((c) => c.wordIds)).toEqual([["1"]]);
+  });
+});
+
 describe("findFillerCandidates", () => {
   it("flags standalone um/uh variants directly, in any case", () => {
     const { alwaysFillerIds, candidates } = findFillerCandidates(words("Um", "Hello", "UHH", "world"));
@@ -41,7 +63,7 @@ describe("findFillerCandidates", () => {
   });
 
   it("gives every candidate a unique key", () => {
-    const { candidates } = findFillerCandidates(words(...Array.from({ length: 200 }, () => "okay")));
+    const { candidates } = findFillerCandidates(words(...Array.from({ length: 200 }, (_, i) => ["okay", "w".repeat(i + 1)]).flat()));
     expect(new Set(candidates.map((c) => c.key)).size).toBe(200);
   });
 });

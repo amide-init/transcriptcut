@@ -10,6 +10,11 @@ export const cleanupRoute = new Hono();
 
 const cleanupRequestSchema = z.object({
   tasks: z.array(z.enum(CLEANUP_TASKS)).min(1).max(CLEANUP_TASKS.length),
+  /** Only this stretch, in source seconds (a paragraph's "Clean up" button). */
+  range: z
+    .object({ start: z.number().finite().min(0), end: z.number().finite() })
+    .refine((r) => r.end > r.start, "range.end must be after range.start")
+    .optional(),
 });
 
 type CleanupJob = Awaited<ReturnType<typeof prisma.transcriptionJob.findFirstOrThrow>>;
@@ -24,15 +29,16 @@ function cleanupJobJson(job: CleanupJob) {
 }
 
 /**
- * POST /api/projects/:id/cleanup -- runs the cleanup agent (filler words
- * and/or long pauses) in the background. Proposals only: nothing is cut
+ * POST /api/projects/:id/cleanup -- runs the cleanup agent (filler words,
+ * long pauses, repeated takes, unwanted stretches; optionally only within
+ * `range`) in the background. Proposals only: nothing is cut
  * until the user applies them. Poll GET /cleanup/:jobId.
  */
 cleanupRoute.post("/:id/cleanup", async (c) => {
   const id = c.req.param("id");
   const parsed = cleanupRequestSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) {
-    return errorResponse(c, "INVALID_REQUEST", "Say which cleanup to run: fillers and/or pauses.", 400);
+    return errorResponse(c, "INVALID_REQUEST", "Say which cleanup to run: fillers, pauses, repeats and/or unwanted.", 400);
   }
 
   const transcript = await prisma.transcript.findUnique({ where: { projectId: id }, select: { id: true } });
@@ -40,7 +46,7 @@ cleanupRoute.post("/:id/cleanup", async (c) => {
 
   const tasks = [...new Set(parsed.data.tasks)];
   const job = await prisma.transcriptionJob.create({ data: { projectId: id, kind: "cleanup", status: "queued" } });
-  void runCleanupJob(job.id, tasks);
+  void runCleanupJob(job.id, tasks, parsed.data.range);
   return c.json({ success: true, jobId: job.id }, 202);
 });
 

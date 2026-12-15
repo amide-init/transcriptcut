@@ -55,6 +55,8 @@ export function normalizeHabitPhrases(phrases: string[]): string[][] {
 
 export type FillerCandidate = {
   key: string;
+  /** "stutter": the speaker said the same words twice in a row, and this is the first take. */
+  kind: "filler" | "stutter";
   wordIds: string[];
   text: string;
   /** Local context with the candidate span marked, e.g. "...I really [[like]] how it turned..." */
@@ -62,6 +64,31 @@ export type FillerCandidate = {
 };
 
 const CONTEXT_WINDOW = 4;
+
+/** Restarts this long (in words) are looked for: "so what we -- so what we did". */
+const MAX_RESTART_WORDS = 4;
+/** A restart has to begin again within this many seconds to count as a stumble. */
+const MAX_RESTART_SECONDS = 4;
+
+/**
+ * How many words starting at `i` are said again straight after (a stutter
+ * "the the", or a restart "so what we so what we did"), longest first; 0
+ * if none. Only the first take is ever a candidate -- the second one is
+ * the one the sentence carries on from.
+ */
+export function restartLength(words: TranscriptWord[], i: number): number {
+  for (let n = MAX_RESTART_WORDS; n >= 1; n--) {
+    if (i + 2 * n > words.length) continue;
+    if (words[i + n].start - words[i].start > MAX_RESTART_SECONDS) continue;
+    let same = true;
+    for (let j = 0; j < n && same; j++) {
+      const a = normalize(words[i + j].text);
+      same = a.length > 0 && a === normalize(words[i + n + j].text);
+    }
+    if (same) return n;
+  }
+  return 0;
+}
 
 /**
  * A few words of context is not just helpful, it's required: when the same
@@ -97,9 +124,10 @@ export function findFillerCandidates(
 
   const alwaysFillerIds: string[] = [];
   const candidates: FillerCandidate[] = [];
-  const add = (start: number, end: number, text: string) =>
+  const add = (start: number, end: number, text: string, kind: FillerCandidate["kind"] = "filler") =>
     candidates.push({
       key: `f${candidates.length}`,
+      kind,
       wordIds: words.slice(start, end).map((w) => w.id),
       text,
       context: buildContext(words, start, end),
@@ -110,6 +138,14 @@ export function findFillerCandidates(
 
     if (ALWAYS_FILLER.has(norm)) {
       alwaysFillerIds.push(words[i].id);
+      continue;
+    }
+
+    const restart = restartLength(words, i);
+    if (restart > 0) {
+      add(i, i + restart, words.slice(i, i + restart).map((w) => w.text).join(" "), "stutter");
+      // The repeat itself is the kept take; scanning resumes there.
+      i += restart - 1;
       continue;
     }
 
