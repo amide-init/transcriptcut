@@ -139,8 +139,8 @@ explicitly triggers (filler-word removal, silence removal), not an
 open-ended chat interface. Sections 5-8 (the agent architecture) remain
 as a record of that design. The one agent the app runs today is exactly
 that more constrained case: the **cleanup agent** (`server/src/lib/agents/cleanup`),
-behind the "Find filler words", "Find long pauses" and "Find repeats"
-buttons, with no free-text input. See "Cleanup agent" under section 12.
+behind the "Find filler words", "Find long pauses", "Find repeats" and
+"Find mistakes & swearing" buttons, with no free-text input. See "Cleanup agent" under section 12.
 
 Provide an AI command interface.
 
@@ -596,9 +596,28 @@ at most 6 calls in flight: confirm filler candidates by key, 80 per call;
 each pause is remove, shorten -- leaving 0.5s -- or keep, for a deliberate
 beat; repeats below) -> `validate` (code: unknown keys dropped,
 every word id and time taken from the transcript, never from the model).
-The result is a proposal: the editor highlights it and the user's Remove
-click adds ordinary cuts. Gaps are measured on the whole transcript, and
+The scan also sends **stutters and restarts** (the same 1-4 words said
+twice within 4s, `filler-words.ts#restartLength`) to the filler judge,
+marking the first take, and adds **audio silences** (silencedetect on the
+speech track, `job.ts#speechSilences`) that Whisper's stretched word
+timings hide, when no whole word sits inside them. Whisper is prompted
+with a disfluent sample (`transcribe.ts#DISFLUENT_PROMPT`) so it keeps
+"um"/"uh" instead of writing clean prose.
+The result is a proposal: the editor lists and highlights it, and each
+item (or all of them) is removed as ordinary cuts or kept. Gaps are measured on the whole transcript, and
 one a cut already touches isn't judged.
+
+**Unwanted stretches** (`judgeUnwanted`, `unwanted.ts`): the model reads
+the editor's paragraphs (`groupIntoParagraphs`, cut words left out) with
+every word numbered, ~600 words per call, and returns (paragraph, first
+word, last word, category) for mistakes -- an apology or restart aimed at
+the recording plus the botched words it abandons, never the retake --,
+talk about the recording itself, and profanity. Code maps the numbers to
+words, drops picks out of range or over 40 words, and merges overlaps.
+A run can take a `range` (a paragraph's ✨ button in the transcript runs
+fillers + unwanted on just that paragraph and merges the result into the
+lists; its −N pill cuts them as one undo step); a ranged run skips habit
+discovery.
 
 **Repeated takes** are sentences (`splitIntoSentences`, live words only)
 that say the same thing -- same meaning, not necessarily the same words
@@ -1112,8 +1131,8 @@ POST   /api/projects/:id/scenes/shots            (202 + jobId; background shot-c
 GET    /api/projects/:id/scenes/shots            (latest detection)   GET /api/projects/:id/scenes/shots/:jobId
 POST   /api/projects/:id/scenes/suggest          (gpt-4o-mini scene suggestions for review; never applied server-side)
 
-POST   /api/projects/:id/cleanup                 ({tasks: ["fillers"|"pauses"|"repeats"]}; 202 + jobId; cleanup agent, proposals only)
-GET    /api/projects/:id/cleanup/:jobId          (status + CleanupResult: fillerWordIds, pauses, repeats, habitPhrases)
+POST   /api/projects/:id/cleanup                 ({tasks: ["fillers"|"pauses"|"repeats"|"unwanted"], range?}; 202 + jobId; cleanup agent, proposals only)
+GET    /api/projects/:id/cleanup/:jobId          (status + CleanupResult: fillerWordIds, pauses, repeats, unwanted, habitPhrases)
 ```
 
 (No `POST /api/projects/:id/ai/edit` — the free-text AI command bar this
