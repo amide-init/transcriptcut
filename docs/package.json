@@ -10,6 +10,8 @@
     "preview": "vitepress preview"
   },
   "devDependencies": {
+    "@fontsource-variable/google-sans-code": "^5.3.3",
+    "@fontsource-variable/google-sans-flex": "^5.3.5",
     "vitepress": "^1.6.4"
   }
 }

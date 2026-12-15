@@ -1,28 +1,40 @@
 # Status
 
-This page mirrors the README's status summary. For the authoritative,
-up-to-date breakdown, see the
-[issue tracker](https://github.com/amide-init/transcriptcut/issues).
+Here's what works today. For the very latest, check the
+[issue tracker](https://github.com/amide-init/transcriptcut/issues) and
+the [commit history](https://github.com/amide-init/transcriptcut/commits/main).
 
-## What works end to end
+## The core loop works end to end
 
-Create a project → upload a video → it's auto-transcribed with word-level
-timestamps → delete text in the transcript and the matching section of
-the video is cut — reflected on the timeline and skipped during playback,
-with undo/redo (including restoring one specific cut word, segment, or
-sentence, not just a blanket undo).
+Create a project, upload one video (or several, joined in order), and
+it's transcribed automatically with a timestamp on every word. Then edit
+the transcript like a document: select, press Backspace, and that part
+of the video is cut. The cut shows on the timeline and is skipped in
+playback. Undo, redo, and restoring any single cut all work.
 
-The timeline shows zoomable frame thumbnails and a live-updating waveform
-— both get denser, not just stretched, as you zoom in.
+The timeline shows zoomable frame thumbnails and a live waveform, both
+getting more detailed as you zoom in.
+
+## Editing
+
+| Feature | Notes |
+| --- | --- |
+| Document-style transcript | Cursor, drag or Shift+arrow selection, Backspace to cut. Paragraphs, folded "N words deleted" chips, a hide-deleted toggle, search, and a view that follows playback. |
+| Inline pauses | Pauses of 1s or more show in the text; click to shorten one to 0.3s. |
+| AI cleanup | Filler words and stutters, long pauses, repeated takes, and mistakes and swearing, reviewed one at a time or all at once. "Clean up all" runs everything; each paragraph has its own ✨ button. |
+| Undo | Every edit, including bulk ones, is one undo step (⌘Z / ⇧⌘Z). |
 
 ## Podcast features
 
 | Feature | Notes |
 | --- | --- |
 | Long episodes | Uploads up to 10 GB; background transcription in ~10-minute chunks with progress; 720p editing proxy for large sources. |
+| Several recordings | Start a project from up to 20 videos, put in order and joined (losslessly when they match). |
 | Speaker detection | One button; rename a speaker everywhere; cut or restore everything one person said. Similar voices can merge. |
 | Audio cleanup | -16 / -14 LUFS loudness targets, noise reduction, speaker leveling, rumble filter, 15-second before/after preview. |
 | Publishing | AI chapters (built into MP4/MP3 exports, copyable for YouTube), AI show notes and title ideas, TXT/Markdown transcript, MP3/WAV export. |
+| Export speed | 1× to 2× with pitch kept; chapters, subtitles and transcript times adjust to match. |
+| Render progress | Progress bar, current stage and time left on exports and clips. |
 | Clips / Shorts | AI highlight picks or clips from a transcript selection; 9:16, 1:1 or 16:9 with a positionable crop and Shorts-style captions. |
 | Scenes | Split by hand, from chapters, or from AI suggestions (reviewed first, snapped to detected camera cuts); rename, cut or merge whole scenes. |
 | Title cards | Intro, chapter, quote and outro cards, previewed live and rendered into exports; captions and chapters account for their time. |
@@ -32,40 +44,30 @@ The timeline shows zoomable frame thumbnails and a live-updating waveform
 See the [Podcast Workflow](/guide/podcasting) guide for how they fit
 together.
 
-## Editing tools beyond manual transcript cuts
+## Look and feel
 
-| Feature | Notes |
+| Tab | Notes |
 | --- | --- |
-| Filler-word / long-pause detection | Algorithmic, not generative. An LLM call only classifies ambiguous single words ("like", "actually", ...) in context. |
-| Filters | A Descript-style drawer of color presets. |
-| Properties | Manual saturation / temperature / tint / exposure / contrast / highlights / shadows sliders. |
+| Captions | 12 presets plus font, size, bold, capitals, outline, background box, word highlight and position. Bundled fonts, so the preview matches the export. SRT / VTT download. |
+| Filters | A drawer of color presets. |
+| Settings | Manual saturation / temperature / tint / exposure / contrast / highlights / shadows sliders. |
 | Elements | A logo/watermark overlay (position, padding, opacity). |
-| Captions | Font, size, color, position, background-box styling, plus optional word-by-word karaoke-style highlight. |
 
-Export renders the final MP4 (or MP3/WAV) with every preview effect above baked in —
-the CSS-preview ↔ FFmpeg-export math for each is unit-tested to catch the
-preview and the actual export drifting apart, which has happened in
-practice for several of these (see the issue tracker's closed bugs).
+Export renders the final MP4 (or MP3/WAV) with every effect above baked
+in. The preview and the export share the same math (in the `shared/`
+package), and it's unit-tested so the two can't quietly drift apart.
+That has happened before; see the issue tracker's closed bugs.
 
-## Persistence
+## Under the hood
 
-Local persistence (SQLite via Prisma) and project CRUD are built and in
-use.
-
-## Testing
-
-There's no end-to-end/UI test suite yet — only deterministic Vitest unit
-tests (client + server), run on every PR in CI.
+- Local storage: SQLite via Prisma, plus files on disk. Database
+  upgrades apply themselves at startup.
+- Tests: deterministic Vitest unit tests (client, server and shared),
+  run on every PR in CI. There's no end-to-end/UI test suite yet. Help
+  is welcome!
 
 ## No accounts
 
-There is no login — v1 is a single local user by design, not a gap to
-fill in. See [Security & Self-Hosting](/guide/security) before exposing
-this to a public or shared network.
-
----
-
-For anything more current than this page, the
-[issue tracker](https://github.com/amide-init/transcriptcut/issues) and
-[commit history](https://github.com/amide-init/transcriptcut/commits/main)
-are the source of truth.
+There's no login. v1 is a single local user by design, not a gap to
+fill. Read [Security & Self-Hosting](/guide/security) before exposing it
+to a public or shared network.
