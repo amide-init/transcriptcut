@@ -24,33 +24,57 @@ export type PauseCandidate = {
 
 const PAUSE_CONTEXT_WORDS = 10;
 
+function pauseContext(words: TranscriptWord[], i: number, seconds: number): string {
+  const before = words.slice(Math.max(0, i + 1 - PAUSE_CONTEXT_WORDS), i + 1).map((w) => w.text);
+  const after = words.slice(i + 1, i + 1 + PAUSE_CONTEXT_WORDS).map((w) => w.text);
+  return `…${before.join(" ")} ⟨pause ${seconds.toFixed(1)}s⟩ ${after.join(" ")}…`;
+}
+
+/** Audio silences are trimmed this much at each end, so a cut never clips a word's soft edge. */
+const AUDIO_SILENCE_MARGIN = 0.05;
+
 /**
  * Gaps between consecutive words at least `threshold` long, skipping any a
  * cut already touches (its length no longer means anything). `words` is
  * the whole transcript in order: gaps are measured in source time, so
  * removing cut words first would merge speech on both sides of a cut into
  * one false pause.
+ *
+ * `audioSilences` (ffmpeg silencedetect on the speech track) add the
+ * pauses word timings hide: Whisper often stretches a word over the
+ * silence after it, so the gap between words looks short. Such a silence
+ * counts if it's long enough, isn't already a word gap, and has no whole
+ * word inside it (that would be quiet speech, not a pause).
  */
 export function findPauseCandidates(
   words: TranscriptWord[],
   cuts: CutOperation[],
-  threshold: number = DEFAULT_SILENCE_THRESHOLD
+  threshold: number = DEFAULT_SILENCE_THRESHOLD,
+  audioSilences: { start: number; end: number }[] = []
 ): PauseCandidate[] {
-  const candidates: PauseCandidate[] = [];
+  const found: Omit<PauseCandidate, "key">[] = [];
   for (let i = 0; i < words.length - 1; i++) {
     const start = words[i].end;
     const end = words[i + 1].start;
     if (end - start < threshold || cutsOverlapping(start, end, cuts).length > 0) continue;
-    const before = words.slice(Math.max(0, i + 1 - PAUSE_CONTEXT_WORDS), i + 1).map((w) => w.text);
-    const after = words.slice(i + 1, i + 1 + PAUSE_CONTEXT_WORDS).map((w) => w.text);
-    candidates.push({
-      key: `p${candidates.length}`,
-      start,
-      end,
-      context: `…${before.join(" ")} ⟨pause ${(end - start).toFixed(1)}s⟩ ${after.join(" ")}…`,
-    });
+    found.push({ start, end, context: pauseContext(words, i, end - start) });
   }
-  return candidates;
+
+  const wordGaps = [...found];
+  for (const silence of audioSilences) {
+    const start = silence.start + AUDIO_SILENCE_MARGIN;
+    const end = silence.end - AUDIO_SILENCE_MARGIN;
+    if (end - start < threshold || cutsOverlapping(start, end, cuts).length > 0) continue;
+    if (wordGaps.some((g) => g.start < end && g.end > start)) continue;
+    if (words.some((w) => w.start >= start && w.end <= end)) continue;
+    // The last word that starts before the silence: the pause sits after it.
+    let i = -1;
+    while (i + 1 < words.length && words[i + 1].start < start) i++;
+    if (i < 0 || i >= words.length - 1) continue;
+    found.push({ start, end, context: pauseContext(words, i, end - start) });
+  }
+
+  return found.sort((a, b) => a.start - b.start).map((c, i) => ({ key: `p${i}`, ...c }));
 }
 
 /** Candidates per model call: long lists make the model less careful and likelier to skip keys. */
